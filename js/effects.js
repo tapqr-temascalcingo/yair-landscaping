@@ -81,16 +81,18 @@
 
   /* Hero: bare ground grows into lawn, the pointer uncovers the ground again */
   const H = { grow: 0, zoom: 0 }, ground = $('.ground');
-  const intro = gsap.timeline({ paused: true })
-    .to(H, { grow: 1, duration: 3.4, ease: 'power1.inOut' }, .25)
-    .from('.hero h1 .ln>span', { yPercent: 115, duration: 1.5, stagger: .16, ease: 'power4.out' }, .5)
-    .from('.hero .under > *, header > *', { opacity: 0, y: 18, duration: 1, stagger: .08, ease: 'power2.out', clearProps: 'all' }, 1.3)
-    .from('.hint', { opacity: 0, duration: 1 }, 3.4);
+  gsap.timeline()
+    .from('.hero h1 .ln>span', { yPercent: 115, duration: 1.5, stagger: .16, ease: 'power4.out' }, .1)
+    .from('.hero .under > *, header > *', { opacity: 0, y: 18, duration: 1, stagger: .08, ease: 'power2.out', clearProps: 'all' }, .7);
+  gsap.set('.hint', { opacity: 0 });
+  /* The headline does not wait for the photos; the lawn starts growing once they are in */
+  const grow = () => gsap.timeline().to(H, { grow: 1, duration: 2.8, ease: 'power1.inOut' }, .15).to('.hint', { opacity: 1, duration: .8 }, 2.6);
 
   async function lawn() {
     const cv = $('canvas', ground), gl = cv.getContext('webgl', { antialias: false, alpha: false });
     if (!gl) return;
-    let src = ['img/hero-before.webp', 'img/hero-after.webp'];
+    const m = innerWidth / innerHeight < .8 ? '-m' : '';
+    let src = [`img/hero-before${m}.webp`, `img/hero-after${m}.webp`];
     if (location.protocol === 'file:') {
       await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'js/hero-local.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
       src = window.HERO_LOCAL;
@@ -139,7 +141,7 @@
     ['A', 'B', 'T'].forEach((k, i) => gl.uniform1i(U(k), i));
     gl.uniform2f(U('pa'), pics[0].naturalWidth, pics[0].naturalHeight); gl.uniform2f(U('pb'), pics[1].naturalWidth, pics[1].naturalHeight);
     const u = { res: U('res'), mouse: U('mouse'), grow: U('grow'), zoom: U('zoom'), time: U('time') };
-    const size = () => { const d = Math.min(devicePixelRatio, 1.5); cv.width = innerWidth * d; cv.height = ground.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
+    const size = () => { const d = Math.min(devicePixelRatio, innerWidth < 860 ? 1.25 : 1.5); cv.width = innerWidth * d; cv.height = ground.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
     size(); addEventListener('resize', size);
     let mx = 0, my = 0, sx = 0, sy = 0, last = null, on = true;
     $('.hero .pin').addEventListener('pointermove', e => {
@@ -168,7 +170,8 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     });
   }
-  lawn().catch(e => console.warn('Hero sin WebGL:', e)).finally(() => intro.play());
+  lawn().then(() => { if (!ground.classList.contains('live')) throw 'no disponible'; grow(); })
+    .catch(e => { console.warn('Hero sin WebGL:', e); ground.style.backgroundImage = 'url(img/hero-after.webp)'; });
 
   /* Leaving the hero: the photo closes into a frame and the headline parts */
   gsap.timeline({ scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom bottom', scrub: true } })
@@ -188,7 +191,7 @@
   box.innerHTML = Array.from({ length: STRIPS }, (_, i) => `<i style="left:${i / STRIPS * 100}%;width:${100 / STRIPS + .1}%"></i>`).join('');
   const rolls = [...box.children]; let cur = -1;
   /* Load the service photos just before they are needed */
-  const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { im.forEach(i => { i.loading = 'eager'; }); near.disconnect(); } }, { rootMargin: '150% 0px' });
+  const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { im.forEach(i => { i.loading = 'eager'; }); near.disconnect(); } }, { rootMargin: '100% 0px' });
   near.observe($('.svcs'));
   function show(i) {
     if (i === cur) return;
