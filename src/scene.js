@@ -61,6 +61,7 @@ function garden() {
   const PW = 2.75, PH = 3.6, panels = [], glowPos = [], glowCol = [];
   /* 0 rectangle, 1 drop, 2 moon, 3 leaf, 4 arch. Sizes are the photo area in metres. */
   const SIZE = [[PW, PH], [3.9, 3.9], [3.6, 3.6], [3.0, 4.3], [2.75, 3.75]];
+  const TN = 6, taps = { value: Array.from({ length: TN }, () => new THREE.Vector3(0, 0, -99)) }, finger = { value: new THREE.Vector3(0, 0, 0) };
   const shape = { value: +(root.dataset.shape || 0) }, box = { value: new THREE.Vector2(...SIZE[shape.value]) };
   const panelGeo = shape.value || root.hasAttribute('data-shapes') ? new THREE.PlaneGeometry(5.4, 5.4) : new THREE.PlaneGeometry(PW, PH);
   const SDF = `uniform float shape,open,wob,time,seed,side,neck,wl;
@@ -78,13 +79,13 @@ function garden() {
       float w=1.375,h=mix(-1.2,.48,open);return p.y>h?length(p-vec2(0.,h))-w:max(abs(p.x)-w,-1.85-p.y);}`;
   stops.forEach((el, i) => {
     const side = i % 2 ? -1 : 1, z = FIRST - i * GAP;
-    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, thru: { value: 0 }, hole: { value: new THREE.Vector3() }, neck: { value: 0 }, wl: { value: -9 }, side: { value: side } };
+    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, taps, finger, shape, box, open: { value: 1 }, wob: { value: 0 }, thru: { value: 0 }, hole: { value: new THREE.Vector3() }, neck: { value: 0 }, wl: { value: -9 }, side: { value: side } };
     const m = new THREE.Mesh(panelGeo, new THREE.ShaderMaterial({
       uniforms: u, side: THREE.DoubleSide, alphaToCoverage: true,
       vertexShader: `uniform vec2 box;varying vec2 v,pp;varying vec3 e;varying float z;
         void main(){pp=position.xy;v=pp/box+.5;vec4 w=modelMatrix*vec4(position,1.);vec3 q=normalize(w.xyz-cameraPosition);
           e=q*mat3(modelMatrix);vec4 p=viewMatrix*w;z=-p.z;gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near,thru;uniform vec3 hole;uniform vec2 fit,box;${NOISE}${SDF}
+      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near,thru;uniform vec3 hole,taps[${TN}],finger;uniform vec2 fit,box;${NOISE}${SDF}
         void main(){
           float d=sdf(pp),aa=max(fwidth(d),.002),cover=1.-smoothstep(-aa,aa*.5,d);
           float lines=0.;
@@ -101,6 +102,14 @@ function garden() {
           q=(q-.5)*fit+.5;
           float out_=0.;
           if(shape>1.5&&shape<2.5){float len=length(pp),R=moonR();out_=smoothstep(-.02,.34,len-R);}
+          /* touched like water: a soft lens under the finger and rings running out from its path */
+          float spark=0.;
+          if(shape>1.5&&shape<2.5&&thru<.3){
+            vec2 g=vec2(0.);
+            for(int j=0;j<${TN};j++){float age=time-taps[j].z;if(age<0.||age>2.2)continue;vec2 k=pp-taps[j].xy;float l=length(k),w=(l-age*1.25)*3.4;g+=k/max(l,.02)*sin(w*2.5)*exp(-w*w*.8)*exp(-age*1.9)*smoothstep(0.,.12,l);}
+            vec2 k=pp-finger.xy;float b=exp(-dot(k,k)*5.5)*finger.z;
+            q+=(g*.066-k*b*.50)/box;spark=max(g.x*-.6+g.y*.8,0.)*.30+smoothstep(.02,.0,abs(length(k)-.40))*.0;
+          }
           vec3 c;
           if(thru>.004){
             float rr=rl/1.6,k=thru*thru;
@@ -109,6 +118,7 @@ function garden() {
             c=vec3(0.);for(int j=0;j<8;j++)c+=texture2D(map,clamp(q-rel/box*k*.34*(float(j)+h(gl_FragCoord.xy))/8.,.003,.997)).rgb;c/=8.;
             c+=vec3(.86,.95,.84)*(rim*rim*.42+max(sin(rr*15.-time*7.),0.)*.05*thru);
           }else c=texture2D(map,clamp(q,.003,.997)).rgb;
+          c+=vec3(1.,.99,.92)*spark;
           if(bend>.01&&shape<1.5){vec2 s2=dir*bend*.0045;c.r=texture2D(map,clamp(q+s2,.003,.997)).r;c.b=texture2D(map,clamp(q-s2,.003,.997)).b;}
           c=pow(c,vec3(1.12))*1.04;
           float edge=-d;
@@ -144,16 +154,24 @@ function garden() {
   });
 
   /* The ring: half above the water, completed by its reflection */
-  const ringU = { time, power: { value: 1 } };
+  const ringU = { time, power: { value: 1 }, draw: { value: calm ? 1.3 : -.3 }, erase: { value: -.3 } };
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(R * 3.6, R * 3.6), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: DAY ? THREE.NormalBlending : THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: ringU,
     vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec2 v;uniform float time,power;
+    fragmentShader: `varying vec2 v;uniform float time,power,draw,erase;
       void main(){float r=length(v),d=abs(r-${R}.);float a=atan(v.y,v.x);
         float core=smoothstep(.17,.06,d);float glow=exp(-d*1.15)*.42+exp(-d*.32)*.13;
                 float run=.82+.18*sin(a*2.-time*.35);
         vec3 c=vec3(1.,.97,.88)*core*1.15+vec3(.78,.74,.54)*glow*run;
         ${DAY ? 'gl_FragColor=vec4(1.,.995,.95,clamp(core+glow*.75,0.,1.)*power*smoothstep('+R*1.78+','+R*1.2+',r));return;' : ''}
+        /* the light travels along the arch, left to right, like a comet */
+        float s=1.-clamp(a/3.14159265,0.,1.);
+        float lit=smoothstep(.0,.05,draw-s)*smoothstep(.0,.22,s-erase);
+        float tail=exp(-max(draw-s,0.)*5.)*step(s,draw)*step(draw,1.25);
+        c*=lit*(1.+tail*1.6);
+        float ha=(1.-draw)*3.14159265,hd=length(v-vec2(cos(ha),sin(ha))*${R}.);
+        float on=smoothstep(-.02,.03,draw)*smoothstep(1.06,.98,draw);
+        c+=(vec3(1.,.99,.94)*(exp(-hd*hd*5.)*2.2+exp(-hd*1.1)*.75)+vec3(.80,.86,.62)*exp(-hd*.34)*.22)*on;
         gl_FragColor=vec4(c*power*smoothstep(${R * 1.78},${R * 1.2},r),1.);}` }));
   ring.position.set(0, 0, END); scene.add(ring);
 
@@ -228,7 +246,7 @@ function garden() {
   function fall(dt) {
     let any = false;
     for (let i = 0; i < DN; i++) { const k = i * 3; if (dp[k + 1] < -1) continue; any = true; dv[k + 1] -= 7.5 * dt; dp[k] += dv[k] * dt; dp[k + 1] += dv[k + 1] * dt; dp[k + 2] += dv[k + 2] * dt;
-      if (dp[k + 1] < 0) { if (ds[i] > .115) splash(dp[k], dp[k + 2], .5); dp[k + 1] = -9; } }
+      if (dp[k + 1] < 0) { if (ds[i] > .115 && Math.abs(dp[k + 2] - pos.z) < 14) splash(dp[k], dp[k + 2], .5); dp[k + 1] = -9; } }
     if (any) { dg.attributes.position.needsUpdate = true; dg.attributes.s.needsUpdate = true; }
   }
 
@@ -295,11 +313,21 @@ function garden() {
 
   /* Pointer: gentle parallax, and the water answers */
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 }, ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0), hit = V(), last = V(0, 0, 999);
-  let lastDrop = 0;
+  let lastDrop = 0, tapN = 0, press = 0; const spotAt = V(), lastTap = V(9, 9, 0);
+  /* pointer over the photo in front of the camera */
+  function stroke() {
+    const p = panels.find(p => { const d = cam.position.z - p.z; return p.m.visible && p.o > .8 && d > 5 && d < 8; }); if (!p) return false;
+    p.m.updateMatrixWorld(); const n = V(0, 0, 1).transformDirection(p.m.matrixWorld), t = spotAt.copy(p.m.position).sub(ray.ray.origin).dot(n) / ray.ray.direction.dot(n);
+    spotAt.copy(ray.ray.origin).addScaledVector(ray.ray.direction, t); p.m.worldToLocal(spotAt);
+    if (Math.hypot(spotAt.x, spotAt.y) > (p.u.moon || 1.6)) return false;
+    finger.value.x = spotAt.x; finger.value.y = spotAt.y; press = 1;
+    if (Math.hypot(spotAt.x - lastTap.x, spotAt.y - lastTap.y) > .17) { lastTap.copy(spotAt); taps.value[tapN++ % TN].set(spotAt.x, spotAt.y, time.value); p.v += .28 * (tapN % 2 ? 1 : -1) * .5; }
+    return true;
+  }
   const touch = (e, big) => {
     mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / view()[1] * 2;
     if (calm) return;
-    ray.setFromCamera(mouse, cam); if (!ray.ray.intersectPlane(plane, hit) || hit.distanceTo(cam.position) > 40) return;
+    ray.setFromCamera(mouse, cam); if (stroke()) return; if (!ray.ray.intersectPlane(plane, hit) || hit.distanceTo(cam.position) > 40) return;
     pointer.value.copy(hit);
     if (big || (hit.distanceTo(last) > .55 && time.value - lastDrop > .09)) { drops[di++ % RN].set(hit.x, hit.z, time.value, big ? 1.5 : .55); last.copy(hit); lastDrop = time.value; }
   };
@@ -376,14 +404,30 @@ function garden() {
   }
 
   const fwd = V(), nrm = V(), hc = V();
+  /* Resting on the first or last view: the ring leaves and comes back. Moving on: it completes itself */
+  let phase = 0; const DRAW = 2.3, HOLD = 6, GO = 1.5, REST = .5;
+  function comet(dt, T) {
+    const rest = !S.contact && !S.behind && (single ? false : T < .12 || T > N + .88);
+    if (rest) phase += dt; else phase = phase < DRAW + HOLD ? Math.min(phase + dt * 2.5, DRAW + .01) : phase > DRAW + HOLD + GO ? 0 : DRAW + .01;
+    if (phase > DRAW + HOLD + GO + REST) phase = 0;
+    const p = phase, e = x => x * x * (3 - 2 * x);
+    ringU.draw.value = p < DRAW ? lerp(-.03, 1.3, Math.pow(p / DRAW, 1.25)) : 1.3;
+    ringU.erase.value = p > DRAW + HOLD ? lerp(-.24, 1.05, e(clamp((p - DRAW - HOLD) / GO))) : -.3;
+    if (p > DRAW + HOLD + GO) ringU.draw.value = -.3;
+    const h = ringU.draw.value;
+    if (h > .01 && h < .99) for (let n = 0; n < 2; n++) { const a = (1 - h) * Math.PI, k = R + (Math.random() - .5) * .6; spill(ring.position.x + Math.cos(a) * k, ring.position.y + Math.sin(a) * k, ring.position.z, -Math.sin(a) * -1.5 + (Math.random() - .5) * 3, Math.cos(a) * -1.5 + (Math.random() - .3) * 3, 0, .22 + Math.random() * .5); }
+  }
+
   /* Frame */
   const S = { contact: 0, peek: 0, t: single ? .42 : 0, target: 0, on: true, open: calm ? 1 : 0 };
-  let slow = 0, seen = 0, prev = performance.now();
+  let slow = 0, seen = 0, odd = false, prev = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    /* behind text sections every other frame is enough */
+    if (S.behind && (odd = !odd)) return;
     const raw = now - prev; prev = now; if (!S.on || document.hidden) return;
     const dt = Math.min(raw / 1000, .05);
-    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (clamp(S.target + S.peek, 0, N + 1) - S.t) * (1 - Math.exp(-dt * 16)); }
+    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (clamp(S.target + S.peek, 0, N + 1) - S.t) * (1 - Math.exp(-dt * (single ? 2.6 : 16))); }
     dirty = false;
     const dip = aim(clamp(S.t, 0, keys.length - 1.0001));
     if (calm) { pos.copy(P); look.copy(L); } else {
@@ -392,6 +436,7 @@ function garden() {
     }
     if (!calm) pos.z -= S.peek * 9; cam.position.copy(pos); cam.lookAt(look); const kick = calm ? 0 : dip * dip * 13; if (Math.abs(cam.fov - fov - kick) > .02) { cam.fov = fov + kick; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); cam.getWorldDirection(fwd);
+    if (!calm) comet(dt, S.t);
     sky.position.copy(pos);
     panels.forEach((p, i) => {
       const d = pos.z - p.z, near = calm ? (Math.round(S.t) === i + 1 ? 1 : .35) : clamp(1.28 - Math.abs(d - 5.9) / 11);
@@ -409,17 +454,19 @@ function garden() {
     const T = clamp(S.t, 0, N + 1), edge = Math.max(1 - T, T - N, 0), calmWater = S.contact || 1;
     ring.position.z = pos.z - lerp(46, 37, clamp(T - N));
     ringU.power.value += ((.25 + .75 * S.open) * lerp(single ? .7 : .34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
+    press *= Math.exp(-dt * 3.2); finger.value.z += (press - finger.value.z) * .2;
     if (!calm) fall(dt);
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
-    if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > 27 ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
+    if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > (S.behind ? 45 : 27) ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
   /* where a photo sits on screen, in CSS pixels */
   const spot = i => { const p = panels[i]; if (!p?.u.map.value || p.o < .8) return null; const R = (p.u.moon || 1.6) * p.m.scale.x, a = p.m.position.clone().project(cam), b = p.m.position.clone().add(V(0, R, 0)).project(cam);
     return { x: (a.x + 1) / 2 * innerWidth, y: (1 - a.y) / 2 * view()[1], r: Math.abs(b.y - a.y) / 2 * view()[1], img: p.u.map.value.image }; };
-  return { S, spot, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % RN].set(0, -2, time.value, 1.6) };
+  const on = (x, y) => panels.some((p, i) => { const s = p.m.visible && Math.abs(cam.position.z - p.z - 6) < 2 && spot(i); return s && Math.hypot(x - s.x, y - s.y) < s.r; });
+  return { S, spot, on, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % RN].set(0, -2, time.value, 1.6) };
 }
 
 let G = null;
@@ -481,13 +528,13 @@ if (G && !single) {
     wheel += d; if (Math.abs(wheel) > 24) { lock = true; step(Math.sign(wheel)); }
   }, { passive: false, capture: true });
   let t0 = null;
-  addEventListener('touchstart', e => { t0 = e.touches.length === 1 && inside() && !(visualViewport?.scale > 1.02) && !e.target.closest('dialog,#menu') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
+  addEventListener('touchstart', e => { t0 = e.touches.length === 1 && inside() && !(visualViewport?.scale > 1.02) && !e.target.closest('dialog,#menu') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0, at: e.timeStamp, play: G.on?.(e.touches[0].clientX, e.touches[0].clientY), far: 0 } : null; }, { passive: true });
   addEventListener('touchmove', e => {
     if (!t0 || e.touches.length !== 1) return; const dy = t0.y - e.touches[0].clientY, dx = t0.x - e.touches[0].clientX;
-    if (!t0.on && Math.abs(dx) > Math.abs(dy)) { t0 = null; return; } t0.on = true; if (e.cancelable) e.preventDefault(); t0.d = dy;
-    if (!busy && !calm) G.S.peek = Math.sign(dy) * Math.min(Math.abs(dy) / innerHeight, .5) * .34; /* the camera leans with your finger */
+    t0.far = Math.max(t0.far, Math.abs(dx), Math.abs(dy)); if (!t0.on && Math.abs(dx) > Math.abs(dy) && !t0.play) { t0 = null; return; } t0.on = true; if (e.cancelable) e.preventDefault(); t0.d = dy;
+    if (!busy && !calm && !t0.play) G.S.peek = Math.sign(dy) * Math.min(Math.abs(dy) / innerHeight, .5) * .34; /* the camera leans with your finger */
   }, { passive: false });
-  const lift = () => { if (!t0) return; const d = t0.d; t0 = null; if (Math.abs(d) > 7) G.S.dragged = performance.now(); if (Math.abs(d) > 34) step(Math.sign(d)); if (!busy) gsap.to(G.S, { peek: 0, duration: .4 }); else gsap.to(G.S, { peek: 0, duration: .8 }); };
+  const lift = e => { if (!t0) return; const { far, play, at } = t0, d = play && (e.timeStamp - at > 420 || Math.abs(t0.d) < far * .7) ? 0 : t0.d; t0 = null; if (far > 7) G.S.dragged = performance.now(); if (Math.abs(d) > 34) step(Math.sign(d)); if (!busy) gsap.to(G.S, { peek: 0, duration: .4 }); else gsap.to(G.S, { peek: 0, duration: .8 }); };
   addEventListener('touchend', lift); addEventListener('touchcancel', lift);
   addEventListener('keydown', e => {
     if (!inside() || e.target.closest('input,select,textarea,button,a,dialog') && e.key === ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -501,13 +548,13 @@ if (G && !single) {
 
 /* Draw the 3D only while some of it can be seen */
 if (G) {
-  const cover = $('main > .solid'), open = ['.trip', '#estimate', '#contact'].map(q => $(q)).filter(Boolean);
+  const cover = $('main > .solid');
   const see = () => {
-    const h = innerHeight, box = open.map(e => e.getBoundingClientRect()), was = G.S.on;
-    G.S.on = box.some(b => b.top < h && b.bottom > 0);
+    const h = innerHeight, top = cover.getBoundingClientRect(), was = G.S.on;
+    G.S.on = true; G.S.behind = top.top < h * .25 && top.bottom > h * .5;
     const last = $('#contact')?.getBoundingClientRect(), form = $('#estimate')?.getBoundingClientRect();
-    G.S.contact = last && last.top < h * .8 ? (single ? .9 : .28) : form && form.top < h && form.bottom > 0 ? .5 : 0;
-    if (single) { G.S.target = last && last.top < h * 1.1 ? 2 : 1; if (!G.S.on) G.S.t = G.S.target; }
+    G.S.contact = last && last.top < h * .8 ? (single ? .9 : .28) : form && form.top < h * .7 && form.bottom > h * .3 ? .5 : top.top < h * .4 ? .3 : 0;
+    if (single) G.S.target = top.top < h * .55 ? 2 : 1;
     root.classList.toggle('past', cover.getBoundingClientRect().top < 44);
     root.classList.toggle('atform', [last, form].some(b => b && b.top < h * .8 && b.bottom > h * .9));
     if (calm && (G.S.on || was !== G.S.on)) G.redraw();
