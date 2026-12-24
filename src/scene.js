@@ -13,6 +13,7 @@ const root = document.documentElement;
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch { } }, read = k => { try { return localStorage.getItem(k); } catch { return null; } };
 
 /* Motion follows the system setting; the visitor can change it with the button in the footer or hero */
+const DAY = root.hasAttribute('data-day'); // dia.html: morning light instead of night
 const systemCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let calm = read('motion') ? read('motion') === 'off' : systemCalm;
 root.classList.toggle('calm', calm);
@@ -28,7 +29,7 @@ function garden() {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 260);
   const phone = Math.min(innerWidth, innerHeight) < 700;
   const GAP = 10.5, FIRST = -15, END = FIRST - (N - 1) * GAP - 46, R = 17;
-  const time = { value: 0 }, fogC = 'vec3(.020,.034,.031)';
+  const time = { value: 0 }, fogC = DAY ? 'vec3(.80,.87,.86)' : 'vec3(.020,.034,.031)';
   const U = { time };
 
   const NOISE = `float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -40,6 +41,11 @@ function garden() {
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);vec4 p=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);gl_Position=p.xyww;}',
     fragmentShader: `varying vec3 d;uniform float time;${NOISE}
       void main(){float y=max(d.y,0.);float ahead=max(-d.z,0.);
+        ${DAY ? `vec3 k=mix(vec3(.93,.93,.86),vec3(.52,.72,.83),smoothstep(.0,.20,y));k=mix(k,vec3(.24,.50,.70),smoothstep(.16,.75,y));
+        k+=vec3(.16,.10,.0)*exp(-y*10.)*exp(-d.x*d.x*5.)*ahead;
+        float cl=n(vec2(d.x*4.+time*.010,y*15.))*.55+n(vec2(d.x*10.-time*.014,y*34.+4.))*.3+n(vec2(d.x*23.,y*70.))*.15;
+        k=mix(k,vec3(.985,.98,.95),smoothstep(.50,.80,cl)*smoothstep(.02,.12,y)*smoothstep(.75,.3,y)*.75);
+        gl_FragColor=vec4(k,1.);return;` : ''}
         vec3 c=mix(${fogC},vec3(.006,.013,.012),smoothstep(0.,.55,y));
         float side=exp(-d.x*d.x*3.2);
         c+=vec3(.44,.40,.27)*exp(-y*9.)*exp(-d.x*d.x*7.)*pow(ahead,3.);c+=vec3(.12,.15,.12)*exp(-y*5.)*side*ahead;
@@ -71,11 +77,11 @@ function garden() {
           c=pow(c,vec3(1.12))*1.04;
           float edge=min(min(v.x,1.-v.x)*${PW.toFixed(2)},min(v.y,1.-v.y)*${PH.toFixed(2)});
           float r=smoothstep(.12,.92,near);float lum=dot(c,vec3(.3,.59,.11));
-          vec3 idle=mix(vec3(lum)*vec3(.62,.70,.62),c,.45)*.34+vec3(.012,.022,.018);
+          vec3 idle=mix(vec3(lum)*vec3(.62,.70,.62),c,.45)*${DAY ? '.80' : '.34'}+vec3(.012,.022,.018);
           c=mix(vec3(.02,.035,.03),mix(idle,c,r),on);
           float sweep=exp(-pow((v.x*.5+v.y-near*2.1+.35)*5.,2.))*r*(1.-r)*4.;c+=vec3(1.,.95,.8)*sweep*.16*on;
           c*=mix(.55,1.,smoothstep(0.,.22,edge));
-          c+=vec3(1.,.96,.84)*smoothstep(.020,.0,edge)*(.18+.82*near);
+          c+=vec3(1.,.96,.84)*smoothstep(.020,.0,edge)*(${DAY ? '.75' : '.18'}+.82*near);
           c=mix(c,${fogC},1.-exp(-pow(z*.021,2.)));
           gl_FragColor=vec4(c,1.);}` }));
     m.position.set(side * 2.2, PH / 2 + .2, z); m.rotation.y = -side * .34;
@@ -85,20 +91,21 @@ function garden() {
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(PW * 2.5, PH * 2.1), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { near: u.near, col: { value: glowCol[i] } },
       vertexShader: 'varying vec2 v;varying float z;void main(){v=uv-.5;vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: 'varying vec2 v;varying float z;uniform float near;uniform vec3 col;void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(.10+.34*near)*exp(-pow(z*.021,2.)),1.);}' }));
+      fragmentShader: `varying vec2 v;varying float z;uniform float near;uniform vec3 col;void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(.10+.34*near)*${DAY ? '.25' : '1.'}*exp(-pow(z*.021,2.)),1.);}` }));
     halo.position.z = -.06; m.add(halo);
   });
 
   /* The ring: half above the water, completed by its reflection */
   const ringU = { time, power: { value: 1 } };
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(R * 3.6, R * 3.6), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: ringU,
+    transparent: true, depthWrite: false, blending: DAY ? THREE.NormalBlending : THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: ringU,
     vertexShader: 'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec2 v;uniform float time,power;
       void main(){float r=length(v),d=abs(r-${R}.);float a=atan(v.y,v.x);
         float core=smoothstep(.17,.06,d);float glow=exp(-d*1.15)*.42+exp(-d*.32)*.13;
                 float run=.82+.18*sin(a*2.-time*.35);
         vec3 c=vec3(1.,.97,.88)*core*1.15+vec3(.78,.74,.54)*glow*run;
+        ${DAY ? 'gl_FragColor=vec4(1.,.995,.95,clamp(core+glow*.75,0.,1.)*power*smoothstep('+R*1.78+','+R*1.2+',r));return;' : ''}
         gl_FragColor=vec4(c*power*smoothstep(${R * 1.78},${R * 1.2},r),1.);}` }));
   ring.position.set(0, 0, END); scene.add(ring);
 
@@ -111,7 +118,7 @@ function garden() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
     scene.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide,
       vertexShader: 'varying float z;void main(){vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying float z;void main(){gl_FragColor=vec4(mix(vec3(.008,.02,.012),${fogC},1.-exp(-pow(z*.021,2.))),1.);}` })));
+      fragmentShader: `varying float z;void main(){gl_FragColor=vec4(mix(${DAY ? 'vec3(.17,.27,.09)' : 'vec3(.008,.02,.012)'},${fogC},1.-exp(-pow(z*.021,2.))),1.);}` })));
   }
   const bladeGeo = (() => { const p = [], ix = [], rows = 4; for (let i = 0; i <= rows; i++) { const y = i / rows, w = (1 - y * y) * .5; if (i < rows) p.push(-w, y, 0, w, y, 0); else p.push(0, 1, 0); } for (let i = 0; i < rows - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const a = (rows - 1) * 2; ix.push(a, a + 1, a + 2); return { p, ix }; })();
   const pointer = { value: new THREE.Vector3(0, 0, 99) };
@@ -129,8 +136,9 @@ function garden() {
         vec3 tint=mix(vec3(.16,.34,.13),vec3(.36,.50,.17),pr.w);
         float back=.10+.24*gust;
         vec3 l=vec3(.50,.54,.46)*back;
-        for(int i=0;i<${N};i++){vec3 q=gp[i]-w;l+=gc[i]*(3.4/(1.+dot(q,q)*.62));}
-        col=tint*l*(.06+pow(y,1.4)*1.5)+vec3(.17,.17,.10)*pow(y,5.)*back;
+        ${DAY ? 'l=vec3(1.12,.98,1.0)*(.80+.45*gust);tint=mix(tint,vec3(.30,.36,.20),.42);' : ''}
+        for(int i=0;i<${N};i++){vec3 q=gp[i]-w;l+=gc[i]*(${DAY ? '.6' : '3.4'}/(1.+dot(q,q)*.62));}
+        col=tint*l*(${DAY ? '.42+y*1.15' : '.06+pow(y,1.4)*1.5'})+vec3(.17,.17,.10)*pow(y,5.)*back;
         vec4 p=viewMatrix*vec4(w,1.);z=-p.z;gl_Position=projectionMatrix*p;}`,
     fragmentShader: `varying vec3 col;varying float z;void main(){gl_FragColor=vec4(mix(col,${fogC},1.-exp(-pow(z*.024,2.))),1.);}` });
   const PER = phone ? 2600 : 5200, CH = 9, chunks = [];
@@ -174,7 +182,7 @@ function garden() {
         float sp=.0026+.0012*min(z*.1,2.);
         vec3 c=texture2D(tDiffuse,q).rgb*.36+texture2D(tDiffuse,q+vec2(0.,sp)).rgb*.2+texture2D(tDiffuse,q-vec2(0.,sp)).rgb*.2+texture2D(tDiffuse,q+vec2(0.,sp*2.6)).rgb*.12+texture2D(tDiffuse,q-vec2(0.,sp*2.6)).rgb*.12;
         vec3 view=normalize(cameraPosition-w);float f=.46+.54*pow(1.-max(view.y,0.),3.);
-        c=c*f+vec3(.004,.009,.009);
+        ${DAY ? 'c=c*(f*.75+.25)+vec3(.05,.15,.15)*(1.-f);' : 'c=c*f+vec3(.004,.009,.009);'}
         c+=vec3(.5,.7,.5)*pow(max(g.y*.5+g.x*.2,0.),2.)*.035/(1.+z*.12);
         c=mix(c,${fogC},(1.-exp(-pow(z*.0115,2.)))*.7);
         gl_FragColor=vec4(c,1.);}` } });
@@ -305,7 +313,7 @@ if (G) {
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
   /* keep the 3D asleep while solid sections cover it */
-  const cover = $('.solid'), see = () => { const b = cover.getBoundingClientRect(); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
+  const cover = $('.solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
   addEventListener('scroll', see, { passive: true }); see();
 }
 

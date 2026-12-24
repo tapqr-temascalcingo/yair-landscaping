@@ -1,0 +1,13 @@
+/* Maqueta de día: solo cambia el recorrido 3D */
+#garden{background:linear-gradient(#7fb0cb,#eef0e4 50%,#9fbfbe 51%,#6d9396)}
+.trip{color:#10231a}
+.hero,.stop>div,.arrive{text-shadow:0 0 30px rgba(240,246,240,.75)}
+.stop p{color:#1b3125}
+.stop::before{background:linear-gradient(90deg,rgba(236,243,238,.66),rgba(236,243,238,.40) 55%,transparent)}
+.trip .btn{background-color:rgba(240,246,240,.35);--fill:#10231a}
+.trip .btn.solid{background-color:#12291a;border-color:#12291a;color:#eef2ea;--fill:var(--moss)}
+@media(hover:hover) and (pointer:fine){.trip .btn:hover{color:#eef2ea}}
+html:not(.past):not(.menu) header{color:#10231a}
+.contact{background:linear-gradient(var(--deep),rgba(6,15,10,.72) 22%)}
+@media(max-width:860px){.stop::before,.stop.flip::before{background:linear-gradient(transparent,rgba(236,243,238,.9) 46%)}}
+.hero .foot p{padding:4px 14px;background:rgba(236,243,238,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
