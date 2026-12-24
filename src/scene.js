@@ -22,11 +22,11 @@ const stops = $$('.stop'), N = stops.length, single = root.hasAttribute('data-si
 let lenis = null, detail = null; // detail: a service page opened from the tour, over the same scene
 
 /* ------------------------------------------------------------------ scene */
-/* Devices that cannot draw the garden smoothly get a light page: same words and photos, no 3D (add ?3d to the address to force it) */
-const FORCE = new URLSearchParams(location.search).has('3d');
+/* Devices that cannot draw the garden smoothly get a light page: same words and photos, no 3D (add ?3d to the address to force the garden, ?light to see the light page) */
+const asked = new URLSearchParams(location.search), FORCE = asked.has('3d'), LIGHT = asked.has('light');
 const light = v => { try { return v ? sessionStorage.setItem('light', v) : sessionStorage.getItem('light'); } catch { return null; } };
 function garden() {
-  if (light() && !FORCE) throw 'this device was too slow for it';
+  if (LIGHT || light() && !FORCE) throw 'this device was too slow for it';
   const canvas = $('#garden');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   { const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -484,6 +484,7 @@ function garden() {
 
 let G = null;
 if ($('#garden')) try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl');
+  if (LIGHT) $$('a[href]').forEach(a => { const u = new URL(a.href); if (u.origin === location.origin && !a.getAttribute('href').startsWith('#')) { u.searchParams.set('light', ''); a.href = u; } });
   $$('.stop img').forEach(m => { m.loading = 'lazy'; m.decoding = 'async'; m.width = m.height = 480; m.src = m.dataset.src.replace(/(-m)?\.webp$/, '-m.webp'); }); }
 
 /* ------------------------------------------------------------- page layer */
