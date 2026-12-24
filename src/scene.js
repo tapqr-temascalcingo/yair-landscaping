@@ -22,9 +22,15 @@ const stops = $$('.stop'), N = stops.length, single = root.hasAttribute('data-si
 let lenis = null, detail = null; // detail: a service page opened from the tour, over the same scene
 
 /* ------------------------------------------------------------------ scene */
+/* Devices that cannot draw the garden smoothly get a light page: same words and photos, no 3D (add ?3d to the address to force it) */
+const FORCE = new URLSearchParams(location.search).has('3d');
+const light = v => { try { return v ? sessionStorage.setItem('light', v) : sessionStorage.getItem('light'); } catch { return null; } };
 function garden() {
+  if (light() && !FORCE) throw 'this device was too slow for it';
   const canvas = $('#garden');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  { const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    if (!FORCE && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) { renderer.dispose(); renderer.forceContextLoss(); throw 'no graphics card'; } }
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, .1, 260);
   const phone = Math.min(innerWidth, innerHeight) < 700;
@@ -420,7 +426,7 @@ function garden() {
 
   /* Frame */
   const S = { contact: 0, sink: false, peek: 0, t: single ? .42 : 0, target: 0, on: true, open: calm ? 1 : 0 };
-  let slow = 0, seen = 0, odd = false, prev = performance.now();
+  let slow = 0, seen = 0, crawl = 0, odd = false, prev = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     /* behind text sections every other frame is enough */
@@ -458,7 +464,12 @@ function garden() {
     if (!calm) fall(dt);
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
-    if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > (S.behind ? 45 : 27) ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
+    if (!calm && raw < 3000) {
+      const bad = raw > 90, k = bad ? .2 : .05; seen += bad ? 5 : 1;
+      if (seen > 40) { slow = slow * (1 - k) + (raw > (S.behind ? 45 : 27) ? k : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * (bad ? .6 : .8)); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
+      /* still crawling at the lowest quality: switch to the light page, never while someone is reading or writing further down */
+      if (!FORCE && q <= .7) { crawl = raw > 140 ? crawl + 1 : Math.max(0, crawl - 2); if (crawl > 14) { light('1'); S.on = false; if (scrollY < innerHeight && !root.classList.contains('indetail')) location.reload(); else S.on = true, crawl = -1e9; } }
+    }
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
@@ -472,7 +483,8 @@ function garden() {
 }
 
 let G = null;
-if ($('#garden')) try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl'); }
+if ($('#garden')) try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl');
+  $$('.stop img').forEach(m => { m.loading = 'lazy'; m.decoding = 'async'; m.width = m.height = 480; m.src = m.dataset.src.replace(/(-m)?\.webp$/, '-m.webp'); }); }
 
 /* ------------------------------------------------------------- page layer */
 if (!calm && matchMedia('(hover: hover)').matches) { lenis = new Lenis({ lerp: .085 }); lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0); }
