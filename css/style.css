@@ -241,3 +241,4 @@ html:not(.gl):not(.nogl) .stop img{display:none}
 .nogl :is(.hero,.stop,.arrive)::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#07110d,transparent 16%,transparent 84%,#07110d);pointer-events:none}.nogl .hero::after,.nogl .one .stop::after{background:linear-gradient(transparent 84%,#07110d)}
 .nogl .stop::before{z-index:-1}.nogl :is(.way,.guide,.see){display:none}
 @media(max-width:860px){.nogl body::before,.nogl :is(.hero,.arrive){background-image:url(../img/still-hero-m.webp)}.nogl .stop img,.nogl .stop.flip img{object-position:50% 0}}
+.revs .google{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;margin-top:26px}.revs .google .line{margin:0}
