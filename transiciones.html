@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Yair: elige la transición</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+body{background:var(--deep);color:var(--mist);height:100svh;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+body::before{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(8,22,13,.5),transparent 30%,transparent 45%,rgba(8,22,13,.88))}
+main{position:fixed;z-index:2;inset:auto var(--pad) clamp(20px,4vh,44px);display:grid;gap:20px;pointer-events:none}
+main>*{pointer-events:auto}
+h1{font-size:clamp(44px,7vw,108px);line-height:.95}
+#d{max-width:46ch;font-size:18px;min-height:3.2em}
+.row{display:flex;flex-wrap:wrap;gap:8px 30px;align-items:center}
+.row button.t{border:0;background:none;padding:10px 0;cursor:pointer;font:400 28px/1.1 var(--serif);color:#b9c8b7;transition:color .2s ease}
+.row button.t[aria-pressed=true]{color:var(--mist);font-style:italic;box-shadow:0 1px 0 var(--mist)}
+label{display:flex;gap:16px;align-items:center;flex:1;min-width:240px}
+input[type=range]{flex:1;accent-color:var(--sprout);height:44px}
+#msg{position:fixed;z-index:3;top:24px;left:var(--pad)}
+@media(max-width:700px){.row button.t{font-size:24px}#d{font-size:16px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fotos de proyectos"></canvas><p id="msg" role="status">Cargando fotos…</p>
+<main>
+  <div><h1 id="n">Cristal</h1><p id="d"></p></div>
+  <div class="row" id="tabs"></div>
+  <div class="row"><button class="btn solid" id="next">Ver transición</button><label>A mano <input type="range" id="p" min="0" max="1000" value="0"></label></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const T=[['Cristal','Un panel de vidrio acanalado cruza la pantalla y deja la foto nueva detrás. Preciso y arquitectónico.',1.7],
+['Luz','La foto nueva aparece como sol entre las hojas: primero en las zonas claras, luego en la sombra. Suave y natural.',2.1],
+['Profundidad','La cámara avanza a través de una foto y sale en la siguiente. Rápido y cinematográfico.',1.35],
+['Seda','Una onda recorre la imagen y la dobla como tela. Fluido y sensorial.',1.9]];
+const F=['hero-after','service-concrete','service-lawn','service-hardscaping','service-drainage'];
+const small=innerWidth/innerHeight<.8, url=n=>`img/${n}${small?'-m':''}.webp`;
+const gl=$('c').getContext('webgl',{alpha:false});
+let mode=0,cur=0,nxt=1,p=0,anim=null,tex=[],dim=[];
+const FS=`precision highp float;varying vec2 v;uniform sampler2D A,B;uniform vec2 res,da,db;uniform float t;uniform int m;
+#define PI 3.14159265
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return n(p)*.55+n(p*2.1+7.)*.28+n(p*4.3+3.)*.17;}
+vec2 cov(vec2 u,vec2 s,float z){float r=res.x/res.y,q=s.x/s.y;vec2 k=r>q?vec2(1.,q/r):vec2(r/q,1.);return clamp((u-.5)*k*.94/z+.5,.002,.998);}
+vec3 a(vec2 u,float z){return texture2D(A,cov(u,da,z)).rgb;}
+vec3 b(vec2 u,float z){return texture2D(B,cov(u,db,z)).rgb;}
+void main(){vec2 u=v;float asp=res.x/res.y;vec3 c;
+if(m==0){
+  float ribs=asp>1.?34.:16.,w=.62,front=t*(1.+w)-w*.5;
+  float cell=(floor(u.x*ribs)+.5)/ribs,f=fract(u.x*ribs)-.5;
+  float s=1.-smoothstep(0.,w*.5,abs(cell-front));s=s*s*(3.-2.*s);
+  float bend=f*abs(f)*4.;
+  vec2 q=u+vec2(-bend*s*.11,0.);
+  float k=smoothstep(front+w*.16,front-w*.16,cell+f*.02);
+  float ca=.004*s;
+  vec3 x=vec3(a(q+vec2(ca,0.),1.+s*.05).r,a(q,1.+s*.05).g,a(q-vec2(ca,0.),1.+s*.05).b);
+  vec3 y=vec3(b(q+vec2(ca,0.),1.+s*.05).r,b(q,1.+s*.05).g,b(q-vec2(ca,0.),1.+s*.05).b);
+  c=mix(x,y,k);
+  c*=1.-s*.34*smoothstep(.2,.5,abs(f));c+=s*.13*smoothstep(.16,0.,abs(f+.24));
+}else if(m==1){
+  float e=sin(PI*t);vec3 x=a(u,1.+t*.07),y=b(u,1.09-t*.09);
+  float l=dot(y,vec3(.3,.59,.11));
+  vec2 g=vec2(u.x*asp,u.y);float d=fbm(g*3.2+vec2(t*.35,-t*.2));
+  float k=smoothstep(0.,.34,t*1.62-(1.-l)*.62-d*.62);
+  c=mix(x,y,k);
+  float rim=k*(1.-k)*4.;
+  float shaft=smoothstep(.45,.8,fbm(vec2((g.x+g.y*.55)*2.6,t*.8)))*e;
+  c+=vec3(1.,.9,.62)*(rim*.26+shaft*.2);c=c/(1.+max(max(c.r,max(c.g,c.b))-1.,0.));
+}else if(m==2){
+  float e=sin(PI*t),s=t*t*(3.-2.*t);vec2 ctr=vec2(.5,.54);vec3 sum=vec3(0.);float tw=0.;float j=h(gl_FragCoord.xy);
+  for(int i=0;i<18;i++){float o=(float(i)+j)/18.;float w=1.-o*.6;vec2 q=ctr+(u-ctr)*(1.-o*.34*e);
+    vec3 x=a(ctr+(q-ctr)/(1.+s*1.5),1.),y=b(ctr+(q-ctr),1.+.55*(1.-s));
+    sum+=mix(x,y,smoothstep(.36,.64,t))*w;tw+=w;}
+  c=sum/tw;c*=1.-e*.18*smoothstep(.3,.95,distance(u,ctr)*1.3);
+}else{
+  float e=sin(PI*t);float d=fbm(vec2(u.x*2.2,u.y*1.6)+t*.5);
+  float line=u.y*.8+u.x*.45+(d-.5)*.45,front=t*2.1-.42;
+  float z=(line-front)/.42,s=exp(-z*z*2.2);
+  float wave=sin(z*7.+d*5.);
+  vec2 off=vec2(.5,.8)*wave*s*.055+vec2(d-.5)*s*.09;
+  float k=smoothstep(.13,-.13,line-front+wave*s*.02);
+  c=mix(a(u+off,1.+e*.04),b(u-off*.8,1.+e*.04),k);
+  c*=1.+wave*s*.3;c+=s*pow(max(wave,0.),5.)*.12;
+}
+gl_FragColor=vec4(c,1.);}`;
+function boot(){
+  if(!gl){$('msg').textContent='Este navegador no permite WebGL. Prueba en Chrome o en tu iPhone.';return}
+  const pr=gl.createProgram();
+  for(const[t,s]of[[gl.VERTEX_SHADER,'attribute vec2 q;varying vec2 v;void main(){v=q*.5+.5;gl_Position=vec4(q,0.,1.);}'],[gl.FRAGMENT_SHADER,FS]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(pr,o)}
+  gl.linkProgram(pr);gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const q=gl.getAttribLocation(pr,'q');gl.enableVertexAttribArray(q);gl.vertexAttribPointer(q,2,gl.FLOAT,false,0,0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  const U=k=>gl.getUniformLocation(pr,k);
+  gl.uniform1i(U('A'),0);gl.uniform1i(U('B'),1);
+  window.draw=()=>{if(!tex[cur]||!tex[nxt])return;const d=Math.min(devicePixelRatio,1.5),w=innerWidth*d|0,hh=innerHeight*d|0;if($('c').width!=w||$('c').height!=hh){$('c').width=w;$('c').height=hh}
+    gl.viewport(0,0,w,hh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex[cur]);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tex[nxt]);
+    gl.uniform2f(U('res'),w,hh);gl.uniform2f(U('da'),...dim[cur]);gl.uniform2f(U('db'),...dim[nxt]);gl.uniform1f(U('t'),p);gl.uniform1i(U('m'),mode);gl.drawArrays(gl.TRIANGLES,0,3)};
+  F.forEach(async(f,i)=>{try{const im=await createImageBitmap(await(await fetch(url(f))).blob(),{imageOrientation:'flipY'});
+    const x=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,x);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    for(const[k,v]of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,im);tex[i]=x;dim[i]=[im.width,im.height];if(tex[0]&&tex[1])$('msg').textContent='';draw()}
+    catch(e){$('msg').textContent='No se pudieron cargar las fotos. Abre esta página desde el enlace de internet.'}});
+  addEventListener('resize',draw);
+}
+const ease=x=>x<.5?4*x*x*x:1-(-2*x+2)**3/2;
+function settle(){if(p>=1){cur=nxt;nxt=(cur+1)%F.length;p=0;$('p').value=0}draw()}
+function play(){if(anim){cancelAnimationFrame(anim);anim=null;p=1;settle()}if(!tex[nxt])return;const from=p,s=performance.now(),d=T[mode][2]*1000*(1-from);
+  const f=now=>{const x=Math.min(1,(now-s)/d);p=from+(1-from)*ease(x);$('p').value=p*1000;draw();if(x<1)anim=requestAnimationFrame(f);else{anim=null;p=1;settle()}};anim=requestAnimationFrame(f)}
+function pick(i,go){mode=i;$('n').textContent=T[i][0];$('d').textContent=T[i][1];[...$('tabs').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));if(go)play()}
+$('tabs').innerHTML=T.map(t=>`<button class="t">${t[0]}</button>`).join('');
+[...$('tabs').children].forEach((b,i)=>b.onclick=()=>pick(i,true));
+$('next').onclick=play;$('c').onclick=play;
+$('p').oninput=e=>{if(anim){cancelAnimationFrame(anim);anim=null}p=e.target.value/1000;draw()};
+$('p').onchange=()=>{if(p>=.999){p=1;settle()}};
+pick(0);boot();
+}
+</script>
+</body></html>
