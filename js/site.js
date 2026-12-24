@@ -4,6 +4,7 @@ const SITE = {
   // While it is empty, the form prepares a text or email for the visitor to send.
   formEndpoint: '',
   phone: '+12052033712',
+  whatsapp: '12052033712', // country code + number, digits only
   email: 'Yairlandscaping1@gmail.com',
   // Ad tags from the previous site. They only load on the real domain.
   liveHosts: ['yairlandscaping.com', 'www.yairlandscaping.com'],
@@ -136,6 +137,7 @@ if (form) {
         return;
       } finally { b.disabled = false; b.textContent = 'Request a free quote'; }
     } else {
+      document.getElementById('sendWhats').href = `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(text)}`;
       document.getElementById('sendText').href = `sms:${SITE.phone}?&body=${encodeURIComponent(text)}`;
       document.getElementById('sendMail').href = `mailto:${SITE.email}?subject=${encodeURIComponent('Quote request: ' + lead.service)}&body=${encodeURIComponent(text)}`;
     }
@@ -143,7 +145,7 @@ if (form) {
     form.hidden = true; done.hidden = false;
     document.getElementById('doneTitle').focus();
   });
-  ['sendText', 'sendMail'].forEach(id => document.getElementById(id).addEventListener('click', trackLead));
+  ['sendWhats', 'sendText', 'sendMail'].forEach(id => document.getElementById(id).addEventListener('click', trackLead));
   document.getElementById('edit').addEventListener('click', () => { done.hidden = true; form.hidden = false; form.name.focus(); });
 }
 document.querySelectorAll('.year').forEach(y => { y.textContent = new Date().getFullYear(); });
