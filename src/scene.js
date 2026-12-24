@@ -456,19 +456,12 @@ function garden() {
     ringU.power.value += ((.25 + .75 * S.open) * lerp(single ? .7 : .34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
     press *= Math.exp(-dt * 3.2); finger.value.z += (press - finger.value.z) * .2;
     if (!calm) fall(dt);
-    pin();
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
     if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > (S.behind ? 45 : 27) ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
-  /* the "more about" capsule rides on the lower edge of its drop */
-  const pills = stops.map(el => $('.more', el));
-  function pin() {
-    panels.forEach((p, i) => { const el = detail && i === detail.i ? detail.pill : pills[i]; if (!el) return; const s = !S.sink && p.o > .9 && Math.abs(cam.position.z - p.z - 6) < 1.4 ? spot(i) : null;
-      el.classList.toggle('up', !!s); if (s) { el.style.left = s.x.toFixed(1) + 'px'; el.style.top = (s.y + s.r).toFixed(1) + 'px'; } });
-  }
   /* a tap on the drop: rings on the photo and on the water */
   const pulse = i => { const p = panels[i]; if (calm) return; p.v += 1.5; taps.value.forEach((t, k) => { const a = k / TN * 6.283; t.set(Math.cos(a) * .5, Math.sin(a) * .5, time.value + k * .03); }); splash(p.m.position.x, p.z, 2.6); };
   /* where a photo sits on screen, in CSS pixels */
@@ -562,7 +555,7 @@ if (G) {
   see = () => {
     const h = innerHeight, top = box(detail ? $('.solid', detail.el) : home), last = box(detail ? $('.next', detail.el) : $('#contact')), form = detail ? null : box($('#estimate'));
     G.S.behind = top.top < h * .25 && top.bottom > h * .5;
-    G.S.sink = !!(detail || single) && top.top < h * .62;
+    G.S.sink = !!detail?.dive || !!(detail || single) && top.top < h * .62;
     if (single) G.S.target = 1;
     G.S.contact = last && last.top < h * .8 ? (detail || single ? .9 : .28) : form && form.top < h * .7 && form.bottom > h * .3 ? .5 : top.top < h * .4 ? .3 : 0;
     root.classList.toggle('past', top.top < 44);
@@ -664,23 +657,29 @@ async function openDetail(href, i, push = true) {
   const main = $('main'), el = document.createElement('div'); el.className = 'detail';
   [...doc.querySelector('main').children].forEach(n => el.append(document.importNode(n, true)));
   $$('[id]', el).forEach(n => n.removeAttribute('id'));
+  const first = $('.solid > section > *', el), back = document.createElement('div'); back.className = 'back'; back.innerHTML = '<a class="more" href="./">Back to the tour</a>'; first.parentElement.prepend(back);
   const stop = $('.stop', el), pill = $('.more', el); if (i % 2) stop.classList.add('flip'); pill.textContent = 'Back to the tour';
-  detail = { el, i, y: scrollY, pill };
+  detail = { el, i, y: scrollY, dive: true };
   [...main.children].forEach(n => { n.hidden = true; }); main.append(el); root.classList.add('indetail');
   history.scrollRestoration = 'manual'; if (push) history.pushState({ detail: href, i }, '', href); jump(0); document.title = doc.title;
   dress(el); see(); ScrollTrigger.refresh();
-  if (!calm) gsap.fromTo($$('p, .acts', stop), { opacity: 0, filter: 'blur(8px)', y: 14 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: .55, stagger: .06, ease: 'power3.out', clearProps: 'filter,transform' });
-  $('h1', el).tabIndex = -1; $('h1', el).focus({ preventScroll: true });
+  if (!calm) gsap.fromTo($$('p, .mo, .acts', stop), { opacity: 0, filter: 'blur(8px)', y: 14 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: .55, stagger: .06, ease: 'power3.out', clearProps: 'filter,transform' });
+  /* the drop goes under, then the page glides down to the details */
+  const me = detail, land = () => { if (detail === me) { me.dive = false; see(); } }, to = () => $('.solid', el).getBoundingClientRect().top + scrollY - (innerWidth > 860 ? 0 : 20);
+  if (calm) { jump(to()); land(); }
+  else { const ease = t => t < .5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2, stopIt = () => { me.stop = true; }; ['wheel', 'touchstart', 'keydown'].forEach(n => addEventListener(n, stopIt, { once: true, passive: true }));
+    setTimeout(() => { if (detail !== me || me.stop) return land(); const o = { y: scrollY }; gsap.to(o, { y: to(), duration: 1.15, ease, onUpdate() { if (detail !== me || me.stop) { this.kill(); land(); return; } jump(o.y); }, onComplete: land }); }, 520); }
+  $('h2', el).tabIndex = -1; $('h2', el).focus({ preventScroll: true });
 }
 function closeDetail() {
   if (!detail) return; const { el, y, i } = detail; ScrollTrigger.getAll().forEach(t => { if (el.contains(t.trigger)) t.kill(); });
   el.remove(); [...$('main').children].forEach(n => { n.hidden = false; }); jump(y); root.classList.remove('indetail'); document.title = titleHome;
   ScrollTrigger.refresh(); jump(y); detail = null; ScrollTrigger.update(); see();
-  if (!calm && G) gsap.fromTo($$('p, .acts', stops[i]), { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: .45, ease: 'power3.out', clearProps: 'filter' });
+  if (!calm && G) gsap.fromTo($$('p, .mo, .acts', stops[i]), { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: .45, ease: 'power3.out', clearProps: 'filter' });
 }
 if (G && !single) {
   addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
-  addEventListener('popstate', e => { if (e.state?.detail) { if (!detail) openDetail(e.state.detail, e.state.i, false); } else if (detail) { const i = detail.i; closeDetail(); G.pulse(i); } });
+  addEventListener('popstate', e => { if (e.state?.detail) { if (!detail) openDetail(e.state.detail, e.state.i, false); } else if (detail) { const i = detail.i, under = G.S.sink; closeDetail(); if (!under) G.pulse(i); } });
   setTimeout(() => $$('.stop .more').forEach(a => load(a.getAttribute('href')).catch(() => { delete pages[a.getAttribute('href')]; })), 4000);
 }
 let ly = 0; addEventListener('scroll', () => { root.classList.toggle('under', scrollY > 40 && (!!detail || single || !G || root.classList.contains('past'))); if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > (detail || single ? 60 : innerHeight) && !(G && !detail && !single && !root.classList.contains('past'))); ly = scrollY; } }, { passive: true });
