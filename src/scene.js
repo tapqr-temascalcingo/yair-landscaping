@@ -19,7 +19,7 @@ let calm = read('motion') ? read('motion') === 'off' : systemCalm;
 root.classList.toggle('calm', calm);
 
 const stops = $$('.stop'), N = stops.length, single = root.hasAttribute('data-single'); // service pages: one photo, normal scrolling
-let lenis = null;
+let lenis = null, detail = null; // detail: a service page opened from the tour, over the same scene
 
 /* ------------------------------------------------------------------ scene */
 function garden() {
@@ -365,7 +365,7 @@ function garden() {
   /* A photo surfaces: light below, the water bulges, it climbs with a neck of water, lets go, drips and settles */
   function rise(p, i, d, dt) {
     const u = p.u, k = tall ? .80 : 1; p.o ??= 0; p.v ??= 0; p.neck ??= 0; p.wet ??= 0; p.up ??= false;
-    p.up = calm ? d < 8 : p.up ? d < 10.6 : d < 9.7;
+    p.up = S.sink ? false : calm ? d < 8 : p.up ? d < 10.6 : d < 9.7;
     const goal = p.up ? 1 : 0;
     if (calm) { p.o = goal; p.v = p.neck = p.wet = 0; }
     else {
@@ -419,7 +419,7 @@ function garden() {
   }
 
   /* Frame */
-  const S = { contact: 0, peek: 0, t: single ? .42 : 0, target: 0, on: true, open: calm ? 1 : 0 };
+  const S = { contact: 0, sink: false, peek: 0, t: single ? .42 : 0, target: 0, on: true, open: calm ? 1 : 0 };
   let slow = 0, seen = 0, odd = false, prev = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -456,17 +456,26 @@ function garden() {
     ringU.power.value += ((.25 + .75 * S.open) * lerp(single ? .7 : .34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
     press *= Math.exp(-dt * 3.2); finger.value.z += (press - finger.value.z) * .2;
     if (!calm) fall(dt);
+    pin();
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
     if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > (S.behind ? 45 : 27) ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
+  /* the "more about" capsule rides on the lower edge of its drop */
+  const pills = stops.map(el => $('.more', el));
+  function pin() {
+    panels.forEach((p, i) => { const el = detail && i === detail.i ? detail.pill : pills[i]; if (!el) return; const s = !S.sink && p.o > .9 && Math.abs(cam.position.z - p.z - 6) < 1.4 ? spot(i) : null;
+      el.classList.toggle('up', !!s); if (s) { el.style.left = s.x.toFixed(1) + 'px'; el.style.top = (s.y + s.r).toFixed(1) + 'px'; } });
+  }
+  /* a tap on the drop: rings on the photo and on the water */
+  const pulse = i => { const p = panels[i]; if (calm) return; p.v += 1.5; taps.value.forEach((t, k) => { const a = k / TN * 6.283; t.set(Math.cos(a) * .5, Math.sin(a) * .5, time.value + k * .03); }); splash(p.m.position.x, p.z, 2.6); };
   /* where a photo sits on screen, in CSS pixels */
   const spot = i => { const p = panels[i]; if (!p?.u.map.value || p.o < .8) return null; const R = (p.u.moon || 1.6) * p.m.scale.x, a = p.m.position.clone().project(cam), b = p.m.position.clone().add(V(0, R, 0)).project(cam);
     return { x: (a.x + 1) / 2 * innerWidth, y: (1 - a.y) / 2 * view()[1], r: Math.abs(b.y - a.y) / 2 * view()[1], img: p.u.map.value.image }; };
   const on = (x, y) => panels.some((p, i) => { const s = p.m.visible && Math.abs(cam.position.z - p.z - 6) < 2 && spot(i); return s && Math.hypot(x - s.x, y - s.y) < s.r; });
-  return { S, spot, on, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % RN].set(0, -2, time.value, 1.6) };
+  return { S, spot, on, pulse, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % RN].set(0, -2, time.value, 1.6) };
 }
 
 let G = null;
@@ -503,12 +512,12 @@ if (G && !single) {
     if (calm) { const c = $('#garden'); c.style.opacity = 0; setTimeout(() => { G.redraw(); c.style.opacity = 1; }, 160); }
   };
   const M = cards.length - 1;
-  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { G.S.target = s.progress * M; at(G.S.target); count(G.S.target); }, onRefresh: s => { G.S.target = s.progress * M; at(G.S.target); } });
+  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { if (detail) return; G.S.target = s.progress * M; at(G.S.target); count(G.S.target); }, onRefresh: s => { if (detail) return; G.S.target = s.progress * M; at(G.S.target); } });
   const yOf = i => st.start + (st.end - st.start) * i / M;
   const num = $('.count b'); function count(t) { const n = clamp(Math.round(t), 1, M - 1); if (num.textContent !== String(n)) num.textContent = n; $('.guide').classList.toggle('off', t < .5 || t > M - .5); }
 
   /* One gesture moves one stop, however hard you swipe */
-  const exit = () => $('main > .solid').getBoundingClientRect().top + scrollY, inside = () => scrollY < exit() - 3 && !root.classList.contains('menu') && !root.classList.contains('zooming');
+  const exit = () => $('main > .solid').getBoundingClientRect().top + scrollY, inside = () => !detail && scrollY < exit() - 3 && !root.classList.contains('menu') && !root.classList.contains('zooming');
   let quiet = 0, wheel = 0, lock = false, tw = null, aimN = 0;
   function step(dir) {
     /* a new gesture may take over once the current move is half done */
@@ -541,23 +550,24 @@ if (G && !single) {
     const d = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key]; if (d) { e.preventDefault(); step(d); }
   });
   /* coming back up from the sections below: stop at the end of the tour */
-  let py = scrollY; addEventListener('scroll', () => { const y = scrollY, x = exit(); if (!busy && !calm && py >= x - 3 && y < x - 3) step(-1); py = y; }, { passive: true });
+  let py = scrollY; addEventListener('scroll', () => { const y = scrollY, x = exit(); if (detail) { py = y; return; } if (!busy && !calm && py >= x - 3 && y < x - 3) step(-1); py = y; }, { passive: true });
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
 }
 
-/* Draw the 3D only while some of it can be seen */
+/* What the scene does behind the text */
+let see = () => {};
 if (G) {
-  const cover = $('main > .solid');
-  const see = () => {
-    const h = innerHeight, top = cover.getBoundingClientRect(), was = G.S.on;
-    G.S.on = true; G.S.behind = top.top < h * .25 && top.bottom > h * .5;
-    const last = $('#contact')?.getBoundingClientRect(), form = $('#estimate')?.getBoundingClientRect();
-    G.S.contact = last && last.top < h * .8 ? (single ? .9 : .28) : form && form.top < h * .7 && form.bottom > h * .3 ? .5 : top.top < h * .4 ? .3 : 0;
-    if (single) G.S.target = top.top < h * .55 ? 2 : 1;
-    root.classList.toggle('past', cover.getBoundingClientRect().top < 44);
+  const home = $('main > .solid'), box = e => e?.getBoundingClientRect();
+  see = () => {
+    const h = innerHeight, top = box(detail ? $('.solid', detail.el) : home), last = box(detail ? $('.next', detail.el) : $('#contact')), form = detail ? null : box($('#estimate'));
+    G.S.behind = top.top < h * .25 && top.bottom > h * .5;
+    G.S.sink = !!(detail || single) && top.top < h * .62;
+    if (single) G.S.target = 1;
+    G.S.contact = last && last.top < h * .8 ? (detail || single ? .9 : .28) : form && form.top < h * .7 && form.bottom > h * .3 ? .5 : top.top < h * .4 ? .3 : 0;
+    root.classList.toggle('past', top.top < 44);
     root.classList.toggle('atform', [last, form].some(b => b && b.top < h * .8 && b.bottom > h * .9));
-    if (calm && (G.S.on || was !== G.S.on)) G.redraw();
+    if (calm) G.redraw();
   };
   addEventListener('scroll', see, { passive: true }); addEventListener('resize', see); see();
 }
@@ -621,11 +631,10 @@ if (G && zoom) {
   cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; Z.tx = Z.x = e.clientX; Z.ty = Z.y = e.clientY; if (e.pointerType !== 'mouse') { Z.on = true; lensTo(1); } });
   cv.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { Z.on = false; lensTo(0); } else if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) close(); down = null; });
   cv.addEventListener('pointerleave', () => { Z.on = false; if (live && !zoom.dataset.out) lensTo(0); });
-  $$('.see').forEach((b, i) => b.addEventListener('click', () => open(i)));
+  document.addEventListener('click', e => { if (e.target.closest('.see')) open(active()); });
   const over = e => { if (e.target.closest('a,button,header,.bar,dialog')) return null; const i = active(), s = i >= 0 && G.spot(i); return s && Math.hypot(e.clientX - s.x, e.clientY - s.y) < s.r ? i : null; };
-  const view = $('.view');
-  view.addEventListener('click', e => { const i = over(e); if (i !== null && performance.now() - (G.S.dragged || -999) > 450) open(i, { x: e.clientX, y: e.clientY }); });
-  view.addEventListener('pointermove', e => { view.style.cursor = over(e) !== null ? 'zoom-in' : ''; }, { passive: true });
+  document.addEventListener('click', e => { if (!e.target.closest('.view')) return; const i = over(e); if (i !== null && performance.now() - (G.S.dragged || -999) > 450) open(i, { x: e.clientX, y: e.clientY }); });
+  document.addEventListener('pointermove', e => { const view = e.target.closest?.('.view'); if (view) view.style.cursor = over(e) !== null ? 'zoom-in' : ''; }, { passive: true });
 }
 
 /* Menu */
@@ -635,23 +644,61 @@ const toggle = open => { mb.setAttribute('aria-expanded', open); $('span', mb).t
 mb.addEventListener('click', () => toggle(mb.getAttribute('aria-expanded') !== 'true'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('menu')) { toggle(false); mb.focus(); } });
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[href^="#"]'); if (!a || a.id.startsWith('send')) return;
-  const id = a.getAttribute('href').slice(1), t = id === 'top' ? 0 : id === 'services' && window.tripTo ? window.tripTo() : document.getElementById(id);
+  const a = e.target.closest('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.id.startsWith('send')) return;
+  const href = a.getAttribute('href');
+  if (a.classList.contains('more') && G && !single && !detail) { e.preventDefault(); openDetail(href, stops.findIndex(s => s.contains(a))); return; }
+  const local = href.startsWith('#') ? href : detail && href.startsWith('./') ? href.slice(href.includes('#') ? href.indexOf('#') : 0) : null; if (!local) return;
+  if (detail) { const s = new URLSearchParams(href.split('?')[1]?.split('#')[0]).get('service'); e.preventDefault(); toggle(false); if (local === './') { history.back(); return; } closeDetail(); history.replaceState(null, '', detailHome); if (s) $('#service').value = s; }
+  const id = local.slice(1), t = id === 'top' ? 0 : id === 'services' && window.tripTo ? window.tripTo() : document.getElementById(id);
   if (t === null) return; e.preventDefault(); toggle(false); go(t);
 });
-let ly = 0; addEventListener('scroll', () => { if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > innerHeight && !(G && $('main > .solid').getBoundingClientRect().top > 80)); ly = scrollY; } }, { passive: true });
+
+/* A service page opens in place: the drop stays, only the words around it change */
+const detailHome = location.pathname + location.search, titleHome = document.title, pages = {};
+const load = href => pages[href] ??= fetch(href).then(r => { if (!r.ok) throw r.status; return r.text(); }).then(t => new DOMParser().parseFromString(t, 'text/html'));
+const jump = y => lenis ? lenis.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y);
+async function openDetail(href, i, push = true) {
+  if (busy || detail) return; G.pulse(i);
+  let doc; try { doc = await load(href); } catch { delete pages[href]; location.href = href; return; }
+  if (busy || detail) return;
+  const main = $('main'), el = document.createElement('div'); el.className = 'detail';
+  [...doc.querySelector('main').children].forEach(n => el.append(document.importNode(n, true)));
+  $$('[id]', el).forEach(n => n.removeAttribute('id'));
+  const stop = $('.stop', el), pill = $('.more', el); if (i % 2) stop.classList.add('flip'); pill.textContent = 'Back to the tour';
+  detail = { el, i, y: scrollY, pill };
+  [...main.children].forEach(n => { n.hidden = true; }); main.append(el); root.classList.add('indetail');
+  history.scrollRestoration = 'manual'; if (push) history.pushState({ detail: href, i }, '', href); jump(0); document.title = doc.title;
+  dress(el); see(); ScrollTrigger.refresh();
+  if (!calm) gsap.fromTo($$('p, .acts', stop), { opacity: 0, filter: 'blur(8px)', y: 14 }, { opacity: 1, filter: 'blur(0px)', y: 0, duration: .55, stagger: .06, ease: 'power3.out', clearProps: 'filter,transform' });
+  $('h1', el).tabIndex = -1; $('h1', el).focus({ preventScroll: true });
+}
+function closeDetail() {
+  if (!detail) return; const { el, y, i } = detail; ScrollTrigger.getAll().forEach(t => { if (el.contains(t.trigger)) t.kill(); });
+  el.remove(); [...$('main').children].forEach(n => { n.hidden = false; }); jump(y); root.classList.remove('indetail'); document.title = titleHome;
+  ScrollTrigger.refresh(); jump(y); detail = null; ScrollTrigger.update(); see();
+  if (!calm && G) gsap.fromTo($$('p, .acts', stops[i]), { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: .45, ease: 'power3.out', clearProps: 'filter' });
+}
+if (G && !single) {
+  addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
+  addEventListener('popstate', e => { if (e.state?.detail) { if (!detail) openDetail(e.state.detail, e.state.i, false); } else if (detail) { const i = detail.i; closeDetail(); G.pulse(i); } });
+  setTimeout(() => $$('.stop .more').forEach(a => load(a.getAttribute('href')).catch(() => { delete pages[a.getAttribute('href')]; })), 4000);
+}
+let ly = 0; addEventListener('scroll', () => { root.classList.toggle('under', scrollY > 40 && (!!detail || single || !G || root.classList.contains('past'))); if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > (detail || single ? 60 : innerHeight) && !(G && !detail && !single && !root.classList.contains('past'))); ly = scrollY; } }, { passive: true });
 
 /* Motion switch */
 $$('.motion').forEach(b => { b.textContent = calm ? 'Turn motion on' : 'Turn motion off'; b.addEventListener('click', () => { save('motion', calm ? 'on' : 'off'); location.reload(); }); });
 
 /* Before / after */
 const setX = (r, v) => { r.value = v; $('.after', r.parentElement).style.clipPath = `inset(0 0 0 ${v}%)`; $('i', r.parentElement).style.transform = `translateX(${v}%)`; };
-$$('.ba').forEach(b => {
+const dress = scope => {
+$$('.ba', scope).forEach(b => {
   const r = $('input', b), o = { x: 100 }; r.addEventListener('input', () => { gsap.killTweensOf(o); setX(r, r.value); });
   if (calm) return; setX(r, 100);
   gsap.timeline({ scrollTrigger: { trigger: b, start: 'top 70%' } }).to(o, { x: 8, duration: 1.7, ease: 'power3.inOut', onUpdate: () => setX(r, o.x) }).to(o, { x: 50, duration: 1.1, ease: 'power3.out', onUpdate: () => setX(r, o.x) });
 });
-if (!calm) $$('.tilt').forEach(b => gsap.fromTo(b, { rotateX: 24, y: 90, scale: .92 }, { rotateX: 0, y: 0, scale: 1, ease: 'none', scrollTrigger: { trigger: b, start: 'top bottom', end: 'top 35%', scrub: true } }));
+if (!calm) $$('.tilt', scope).forEach(b => gsap.fromTo(b, { rotateX: 24, y: 90, scale: .92 }, { rotateX: 0, y: 0, scale: 1, ease: 'none', scrollTrigger: { trigger: b, start: 'top bottom', end: 'top 35%', scrub: true } }));
+};
+dress(document);
 
 /* Reviews */
 const quotes = $$('.revs blockquote'), who = $$('.revs .who button');

@@ -215,6 +215,21 @@ details p{font-size:18px;max-width:60ch;padding-bottom:28px;color:#c9d5c6}
 .legal{padding:150px var(--pad) 110px;max-width:900px;margin:auto}.legal h1{font-size:clamp(50px,8vw,110px);margin-bottom:22px}.legal h2{font-size:clamp(28px,3vw,42px);margin:46px 0 14px}.legal :is(p,li){font-size:17px;max-width:66ch;color:#c9d5c6}.legal p+p,.legal ul{margin-top:14px}.legal ul{padding-left:20px}
 footer .row{align-items:baseline}footer a{text-underline-offset:5px}
 .noscene #garden{display:none}
-@media(max-width:860px){.pair,.kinds div,.lines.two{grid-template-columns:minmax(0,1fr)}.acts .more{grid-column:1/-1;justify-self:center}.one .stop{padding-bottom:36px}}
+@media(max-width:860px){.pair,.kinds div,.lines.two{grid-template-columns:minmax(0,1fr)}.one .stop{padding-bottom:30px}}
 
 .work,.revs,.plain{text-shadow:0 1px 22px rgba(3,8,6,.7)}.work .head p,figcaption{color:#dbe5d7}
+
+/* The capsule on the drop */
+.more{position:absolute;z-index:4;left:0;top:0;translate:-50% -50%;display:flex;align-items:center;gap:12px;min-height:50px;padding:10px 26px;border-radius:99px;white-space:nowrap;text-decoration:none;font:400 25px/1.1 var(--serif);color:#fffaf5;text-shadow:none;background:rgba(10,24,16,.58);border:1px solid rgba(255,250,235,.62);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 10px 34px rgba(0,0,0,.45),0 0 26px rgba(236,240,190,.22);opacity:0;visibility:hidden;scale:.86;transition:opacity .3s ease,scale .45s var(--ease),background-color .2s ease,visibility 0s .3s}
+.more.up{opacity:1;visibility:visible;scale:1;transition:opacity .35s ease .1s,scale .55s var(--ease) .1s,background-color .2s ease}
+.more::before,.more::after{content:"";position:absolute;inset:-1px;border-radius:inherit;border:1px solid rgba(255,250,225,.75);pointer-events:none;animation:ripple 3.4s cubic-bezier(.2,.6,.3,1) infinite}.more::after{animation-delay:.45s}
+@keyframes ripple{0%{transform:scale(1);opacity:.8}45%,100%{transform:scale(1.22,1.7);opacity:0}}
+.more:active{scale:.96}
+@media(hover:hover) and (pointer:fine){.more:hover{background:var(--sprout);color:var(--ink)}}
+.indetail .guide,.indetail .way{display:none}.detail h1:focus{outline:0}
+.nogl .more{position:static;translate:none;opacity:1;visibility:visible;scale:1;justify-self:start}
+@media(max-width:860px){.more{font-size:22px;min-height:46px;padding:8px 22px}}
+header::before{content:"";position:absolute;inset:0 0 -34px;z-index:-1;background:linear-gradient(rgba(5,12,9,.94) 45%,transparent);opacity:0;transition:opacity .3s ease;pointer-events:none}.under:not(.menu) header::before{opacity:1}
+/* service pages: the shade behind the words fades out instead of ending in a line */
+.one .stop::before,.detail .stop::before{-webkit-mask:linear-gradient(#000 60%,transparent);mask:linear-gradient(#000 60%,transparent)}
+@media(max-width:860px){.one .stop::before,.detail .stop::before,.detail .stop.flip::before{background:linear-gradient(transparent,rgba(4,10,8,.6) 35%,rgba(4,10,8,.66) 64%,transparent);-webkit-mask:none;mask:none}}
