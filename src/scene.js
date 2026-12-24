@@ -485,7 +485,9 @@ function garden() {
 let G = null;
 if ($('#garden')) try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl');
   if (LIGHT) $$('a[href]').forEach(a => { const u = new URL(a.href); if (u.origin === location.origin && !a.getAttribute('href').startsWith('#')) { u.searchParams.set('light', ''); a.href = u; } });
-  $$('.stop img').forEach(m => { m.loading = 'lazy'; m.decoding = 'async'; m.width = m.height = 480; m.src = m.dataset.src.replace(/(-m)?\.webp$/, '-m.webp'); }); }
+  /* stills of the same scene, one per service */
+  const m = innerWidth <= 860 ? '-m' : '', flips = ['concrete', 'drainage', 'lawn'];
+  $$('.stop').forEach((el, i) => { const p = $('img', el), k = p.dataset.src.match(/service-(\w+)/)[1]; el.classList.toggle('flip', flips.includes(k)); if (i || !single) p.loading = 'lazy'; else p.fetchPriority = 'high'; p.decoding = 'async'; p.src = `img/still-${k}${m}.webp`; }); }
 
 /* ------------------------------------------------------------- page layer */
 if (!calm && matchMedia('(hover: hover)').matches) { lenis = new Lenis({ lerp: .085 }); lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0); }
