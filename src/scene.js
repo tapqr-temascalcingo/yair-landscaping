@@ -280,7 +280,7 @@ function garden() {
     keys.push({ p: V(0, 1.7, END + 40), l: V(0, tall ? 4 : 4.6, END + 6) });
   }
   const pos = V(0, 1.35, 9), look = V(0, 2, -20), P = V(), L = V();
-  const smooth = f => { f = clamp((f - .16) / .68); return f * f * f * (f * (f * 6 - 15) + 10); };
+  const smooth = f => { f = clamp((f - .02) / .96); return f * f * (3 - 2 * f); };
   const ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
   const A = V(), B = V();
   function aim(t) {
@@ -342,7 +342,7 @@ function garden() {
     if (calm) { p.o = goal; p.v = p.neck = p.wet = 0; }
     else {
       const was = p.o;
-      for (let n = 0; n < 2; n++) { const h = dt / 2; p.v += ((goal - p.o) * 11.5 - p.v * 3.5) * h; p.o += p.v * h; }
+      for (let n = 0; n < 2; n++) { const h = dt / 2; p.v += ((goal - p.o) * 34 - p.v * 6.4) * h; p.o += p.v * h; }
       const x = p.m.position.x, z = p.z, cx = Math.cos(p.m.rotation.y), sx = -Math.sin(p.m.rotation.y);
       if (p.up && was < .06 && p.o >= .06) splash(x, z, 1.6);
       if (p.up && was < .40 && p.o >= .40) { splash(x, z, 2.4); p.wet = 1; for (let n = 0; n < 26; n++) { const a = Math.random() * 6.28, q = .5 + Math.random() * .8; spill(x + Math.cos(a) * q * cx, .05, z + Math.cos(a) * q * sx, Math.cos(a) * (.4 + Math.random()), 1.6 + Math.random() * 2.1, Math.sin(a) * .7, .05 + Math.random() * .08); } }
@@ -353,7 +353,7 @@ function garden() {
       if (p.o > .5 && p.wet > .12 && Math.random() < p.wet * dt * 34) { const a = -Math.PI * (.12 + Math.random() * .76), R = u.moon * k; spill(x + Math.cos(a) * R * cx, p.m.position.y + Math.sin(a) * R, z + Math.cos(a) * R * sx, 0, -.1, 0, .05 + Math.random() * .08); }
     }
     u.open.value = clamp(p.o, 0, 1.15); u.moon = lerp(.98, 1.58, clamp(p.o, 0, 1.15));
-    u.wob.value += (Math.min(Math.abs(p.v) * .62, 1) - u.wob.value) * .14; u.neck.value = p.neck;
+    u.wob.value += (Math.min(Math.abs(p.v) * .36, 1) - u.wob.value) * .14; u.neck.value = p.neck;
     p.m.scale.setScalar(k);
     const top = tall ? 2.0 : 2.05; p.m.position.y = lerp(-1.75, top, p.o) + (calm ? 0 : Math.sin(time.value * .8 + i * 2) * .04 * clamp(p.o));
     u.wl.value = -p.m.position.y / k;
@@ -383,7 +383,7 @@ function garden() {
     requestAnimationFrame(frame);
     const raw = now - prev; prev = now; if (!S.on || document.hidden) return;
     const dt = Math.min(raw / 1000, .05);
-    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (clamp(S.target + S.peek, 0, N + 1) - S.t) * (1 - Math.exp(-dt * 7)); }
+    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (clamp(S.target + S.peek, 0, N + 1) - S.t) * (1 - Math.exp(-dt * 16)); }
     dirty = false;
     const dip = aim(clamp(S.t, 0, keys.length - 1.0001));
     if (calm) { pos.copy(P); look.copy(L); } else {
@@ -435,9 +435,9 @@ function go(to) {
   const y = typeof to === 'number' ? to : to.getBoundingClientRect().top + scrollY;
   if (calm || Math.abs(y - scrollY) < innerHeight * 1.6) { glide(y); return; }
   if (busy) return; busy = true;
-  gsap.to(veil, { autoAlpha: 1, duration: .3, ease: 'power2.out', onComplete() {
+  gsap.to(veil, { autoAlpha: 1, duration: .16, ease: 'power2.out', onComplete() {
     if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else scrollTo(0, y);
-    ScrollTrigger.update(); requestAnimationFrame(() => { if (G) G.S.t = G.S.target; gsap.to(veil, { autoAlpha: 0, duration: .55, delay: .1, ease: 'power2.inOut', onComplete() { busy = false; } }); });
+    ScrollTrigger.update(); requestAnimationFrame(() => { if (G) G.S.t = G.S.target; gsap.to(veil, { autoAlpha: 0, duration: .32, delay: .04, ease: 'power2.out', onComplete() { busy = false; } }); });
   } });
 }
 
@@ -450,8 +450,8 @@ if (G) {
     cards.forEach((c, k) => {
       c.classList.toggle('on', k === i); c.inert = k !== i;
       gsap.killTweensOf([c, ...c.querySelectorAll('.a')]);
-      if (k !== i) gsap.to(c, { autoAlpha: 0, duration: calm ? 0 : .28 });
-      else { gsap.set(c, { autoAlpha: 1 }); if (!calm) gsap.fromTo(c.querySelectorAll('.a'), { opacity: 0, y: 34 * dir, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: first ? 1.6 : .85, delay: first ? .7 : .12, stagger: { amount: .2, ease: 'power2.out' }, ease: 'power3.out', clearProps: 'filter' }); }
+      if (k !== i) gsap.to(c, { autoAlpha: 0, duration: calm ? 0 : .14 });
+      else { gsap.set(c, { autoAlpha: 1 }); if (!calm) gsap.fromTo(c.querySelectorAll('.a'), { opacity: 0, y: 34 * dir, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: first ? 1.6 : .5, delay: first ? .7 : 0, stagger: { amount: first ? .2 : .08, ease: 'power2.out' }, ease: 'power3.out', clearProps: 'filter' }); }
     });
     if (calm) { const c = $('#garden'); c.style.opacity = 0; setTimeout(() => { G.redraw(); c.style.opacity = 1; }, 160); }
   };
@@ -462,21 +462,22 @@ if (G) {
 
   /* One gesture moves one stop, however hard you swipe */
   const exit = () => $('main > .solid').getBoundingClientRect().top + scrollY, inside = () => scrollY < exit() - 3 && !root.classList.contains('menu') && !root.classList.contains('zooming');
-  let quiet = 0, wheel = 0, lock = false;
+  let quiet = 0, wheel = 0, lock = false, tw = null, aimN = 0;
   function step(dir) {
-    if (busy) return; const t = (scrollY - st.start) / (st.end - st.start) * M;
-    const n = scrollY > st.end + 4 ? (dir > 0 ? M + 1 : M) : dir > 0 ? Math.floor(t + .06) + 1 : Math.ceil(t - .06) - 1;
-    if (n < 0) return; const y = n > M ? exit() : yOf(n); if (Math.abs(y - scrollY) < 2) return;
+    /* a new gesture may take over once the current move is half done */
+    const chain = tw?.isActive() && tw.progress() > .3; if (busy && !chain) return; const t = (scrollY - st.start) / (st.end - st.start) * M;
+    const n = chain ? aimN + dir : scrollY > st.end + 4 ? (dir > 0 ? M + 1 : M) : dir > 0 ? Math.floor(t + .06) + 1 : Math.ceil(t - .06) - 1;
+    if (n < 0 || n > M + 1) return; const y = n > M ? exit() : yOf(n); if (Math.abs(y - scrollY) < 2) return;
     if (calm) { scrollTo(0, y); return; }
-    busy = true; const o = { y: scrollY }, far = n > 0 && n <= M && t > .5;
-    gsap.to(o, { y, duration: far ? 2.3 : 1.7, ease: 'sine.inOut', onUpdate() { lenis ? lenis.scrollTo(o.y, { immediate: true, force: true }) : scrollTo(0, o.y); }, onComplete() { busy = false; G.S.peek = 0; } });
+    tw?.kill(); busy = true; aimN = n; const o = { y: scrollY };
+    tw = gsap.to(o, { y, duration: .85, ease: 'power1.out', onUpdate() { lenis ? lenis.scrollTo(o.y, { immediate: true, force: true }) : scrollTo(0, o.y); }, onComplete() { busy = false; G.S.peek = 0; } });
   }
   addEventListener('wheel', e => {
     const now = e.timeStamp, d = e.deltaY * (e.deltaMode ? 30 : 1);
     if (now - quiet > 170) { wheel = 0; lock = false; } quiet = now;
     if (e.ctrlKey || (!inside() && !busy && !lock)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (busy) { lock = true; return; } if (lock) return;
+    if (lock) return;
     wheel += d; if (Math.abs(wheel) > 24) { lock = true; step(Math.sign(wheel)); }
   }, { passive: false, capture: true });
   let t0 = null;
