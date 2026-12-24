@@ -497,7 +497,7 @@ if (G) {
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
   /* keep the 3D asleep while solid sections cover it */
-  const cover = $('main > .solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
+  const cover = $('main > .solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); root.classList.toggle('atform', ['#estimate', '#contact'].some(q => { const r = $(q).getBoundingClientRect(); return r.top < innerHeight * .8 && r.bottom > innerHeight * .9; })); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
   addEventListener('scroll', see, { passive: true }); see();
 }
 
