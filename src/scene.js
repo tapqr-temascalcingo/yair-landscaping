@@ -78,13 +78,13 @@ function garden() {
       float w=1.375,h=mix(-1.2,.48,open);return p.y>h?length(p-vec2(0.,h))-w:max(abs(p.x)-w,-1.85-p.y);}`;
   stops.forEach((el, i) => {
     const side = i % 2 ? -1 : 1, z = FIRST - i * GAP;
-    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, neck: { value: 0 }, wl: { value: -9 }, wet: { value: 0 }, side: { value: side } };
+    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, neck: { value: 0 }, wl: { value: -9 }, side: { value: side } };
     const m = new THREE.Mesh(panelGeo, new THREE.ShaderMaterial({
       uniforms: u, side: THREE.DoubleSide, alphaToCoverage: true,
       vertexShader: `uniform vec2 box;varying vec2 v,pp;varying vec3 e;varying float z;
         void main(){pp=position.xy;v=pp/box+.5;vec4 w=modelMatrix*vec4(position,1.);vec3 q=normalize(w.xyz-cameraPosition);
           e=q*mat3(modelMatrix);vec4 p=viewMatrix*w;z=-p.z;gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near,wet;uniform vec2 fit;${NOISE}${SDF}
+      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near;uniform vec2 fit;${NOISE}${SDF}
         void main(){
           float d=sdf(pp),aa=max(fwidth(d),.002),cover=1.-smoothstep(-aa,aa*.5,d);
           float lines=0.;
@@ -97,10 +97,7 @@ function garden() {
           if(shape>.5&&shape<1.5){bend=pow(1.-clamp(-d/mix(.30,.62,open),0.,1.),2.2);q-=dir*bend*.115;q+=(n(pp*1.6+time*.25+seed)-.5)*.02;}
           q=(q-.5)*fit+.5;
           float out_=0.;
-          if(shape>1.5&&shape<2.5){float len=length(pp),R=moonR();out_=smoothstep(-.02,.34,len-R);
-            bend=pow(1.-clamp((R-len)/.42,0.,1.),2.4)*(1.-out_);q-=dir*bend*(.035+wob*.09);
-            float run=n(vec2(pp.x*8.+seed,pp.y*1.3+time*2.4));q+=vec2(run-.5,(run-.5)*.5)*wet*.05;
-            q+=(n(pp*2.2+time*.5)-.5)*wob*.05;}
+          if(shape>1.5&&shape<2.5){float len=length(pp),R=moonR();out_=smoothstep(-.02,.34,len-R);}
           vec3 c=texture2D(map,clamp(q,.003,.997)).rgb;
           if(bend>.01&&shape<1.5){vec2 s2=dir*bend*.0045;c.r=texture2D(map,clamp(q+s2,.003,.997)).r;c.b=texture2D(map,clamp(q-s2,.003,.997)).b;}
           c=pow(c,vec3(1.12))*1.04;
@@ -120,9 +117,6 @@ function garden() {
             c+=vec3(1.,.98,.92)*(arc*.62+dot1*.7+low*.28);}
           if(shape>1.5&&shape<2.5){
             c=mix(c,c*.30+vec3(.045,.075,.062),out_*.92);
-            c+=vec3(1.,.98,.9)*pow(n(vec2(pp.x*13.+seed,pp.y*1.7+time*3.1)),5.)*wet*.75;
-            float R=moonR(),a=atan(pp.y,pp.x),rr=length(pp)/R;
-            c+=vec3(1.,.98,.92)*(smoothstep(.035,.0,abs(rr-.93))*smoothstep(.62,.0,abs(a-2.3))*.42+smoothstep(.03,.0,abs(rr-.94))*smoothstep(.4,.0,abs(a+.8))*.2);
             c+=vec3(.9,1.,.86)*smoothstep(.30,.0,pp.y-wl)*neck*.22;}
           if(shape>2.5&&shape<3.5){float cc=cos(.42*side),nn=sin(.42*side);vec2 l=mat2(cc,-nn,nn,cc)*pp;c+=vec3(1.,.96,.84)*smoothstep(.012,.0,abs(l.x-.24*side*(1.-pow(l.y/2.1,2.))*(1.-open*.5)))*(1.-smoothstep(.55,.98,open))*.8;}
           c=mix(vec3(1.,.96,.84),c,cover);
@@ -337,7 +331,7 @@ function garden() {
       if (p.o > .5 && p.wet > .12 && Math.random() < p.wet * dt * 34) { const a = -Math.PI * (.12 + Math.random() * .76), R = u.moon * k; spill(x + Math.cos(a) * R * cx, p.m.position.y + Math.sin(a) * R, z + Math.cos(a) * R * sx, 0, -.1, 0, .05 + Math.random() * .08); }
     }
     u.open.value = clamp(p.o, 0, 1.15); u.moon = lerp(.98, 1.58, clamp(p.o, 0, 1.15));
-    u.wob.value += (Math.min(Math.abs(p.v) * .62, 1) - u.wob.value) * .14; u.neck.value = p.neck; u.wet.value = p.wet;
+    u.wob.value += (Math.min(Math.abs(p.v) * .62, 1) - u.wob.value) * .14; u.neck.value = p.neck;
     p.m.scale.setScalar(k);
     const top = tall ? 2.0 : 2.05; p.m.position.y = lerp(-1.75, top, p.o) + (calm ? 0 : Math.sin(time.value * .8 + i * 2) * .04 * clamp(p.o));
     u.wl.value = -p.m.position.y / k; p.m.visible = p.o > .012 && d > -.5;
