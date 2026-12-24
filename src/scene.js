@@ -18,7 +18,7 @@ const systemCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let calm = read('motion') ? read('motion') === 'off' : systemCalm;
 root.classList.toggle('calm', calm);
 
-const stops = $$('.stop'), N = stops.length;
+const stops = $$('.stop'), N = stops.length, single = root.hasAttribute('data-single'); // service pages: one photo, normal scrolling
 let lenis = null;
 
 /* ------------------------------------------------------------------ scene */
@@ -377,7 +377,7 @@ function garden() {
 
   const fwd = V(), nrm = V(), hc = V();
   /* Frame */
-  const S = { contact: false, peek: 0, t: 0, target: 0, on: true, open: calm ? 1 : 0 };
+  const S = { contact: 0, peek: 0, t: single ? .42 : 0, target: 0, on: true, open: calm ? 1 : 0 };
   let slow = 0, seen = 0, prev = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
@@ -406,9 +406,9 @@ function garden() {
       }
     });
     /* the ring stays on the horizon like a moon, and comes closer on arrival */
-    const T = clamp(S.t, 0, N + 1), edge = Math.max(1 - T, T - N, 0), calmWater = S.contact ? .28 : 1;
+    const T = clamp(S.t, 0, N + 1), edge = Math.max(1 - T, T - N, 0), calmWater = S.contact || 1;
     ring.position.z = pos.z - lerp(46, 37, clamp(T - N));
-    ringU.power.value += ((.25 + .75 * S.open) * lerp(.34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
+    ringU.power.value += ((.25 + .75 * S.open) * lerp(single ? .7 : .34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
     if (!calm) fall(dt);
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
@@ -423,7 +423,7 @@ function garden() {
 }
 
 let G = null;
-try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl'); }
+if ($('#garden')) try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is not available:', e); root.classList.add('nogl'); }
 
 /* ------------------------------------------------------------- page layer */
 if (!calm && matchMedia('(hover: hover)').matches) { lenis = new Lenis({ lerp: .085 }); lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0); }
@@ -441,7 +441,7 @@ function go(to) {
   } });
 }
 
-if (G) {
+if (G && !single) {
   const cards = [$('.hero'), ...stops, $('.arrive')], dots = $$('.way button'); let cur = -2, last = -1;
   const at = t => { const n = Math.round(t); show(calm || n === 0 && t < .3 || Math.abs(t - n) < .27 ? n : -1, n); };
   const show = (i, dot = i) => {
@@ -497,13 +497,23 @@ if (G) {
   let py = scrollY; addEventListener('scroll', () => { const y = scrollY, x = exit(); if (!busy && !calm && py >= x - 3 && y < x - 3) step(-1); py = y; }, { passive: true });
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
-  /* keep the 3D asleep while solid sections cover it */
-  const cover = $('main > .solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); root.classList.toggle('atform', ['#estimate', '#contact'].some(q => { const r = $(q).getBoundingClientRect(); return r.top < innerHeight * .8 && r.bottom > innerHeight * .9; })); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
-  addEventListener('scroll', see, { passive: true }); see();
 }
 
-/* Shape tester (formas.html) */
-$$('.shapes button').forEach((b, i) => b.addEventListener('click', () => { G?.setShape(i + 1); $$('.shapes button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+/* Draw the 3D only while some of it can be seen */
+if (G) {
+  const cover = $('main > .solid'), open = ['.trip', '#estimate', '#contact'].map(q => $(q)).filter(Boolean);
+  const see = () => {
+    const h = innerHeight, box = open.map(e => e.getBoundingClientRect()), was = G.S.on;
+    G.S.on = box.some(b => b.top < h && b.bottom > 0);
+    const last = $('#contact')?.getBoundingClientRect(), form = $('#estimate')?.getBoundingClientRect();
+    G.S.contact = last && last.top < h * .8 ? (single ? .9 : .28) : form && form.top < h && form.bottom > 0 ? .5 : 0;
+    if (single) { G.S.target = last && last.top < h * 1.1 ? 2 : 1; if (!G.S.on) G.S.t = G.S.target; }
+    root.classList.toggle('past', cover.getBoundingClientRect().top < 44);
+    root.classList.toggle('atform', [last, form].some(b => b && b.top < h * .8 && b.bottom > h * .9));
+    if (calm && (G.S.on || was !== G.S.on)) G.redraw();
+  };
+  addEventListener('scroll', see, { passive: true }); addEventListener('resize', see); see();
+}
 
 /* Enlarge: the drop spreads over the screen; inside, a water lens follows the pointer */
 const zoom = $('#zoom');
@@ -546,7 +556,7 @@ if (G && zoom) {
     const s = G.spot(i); if (!s || live) return; if (!U) init(); from = s; back = document.activeElement; live = true; start = performance.now();
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8 && gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, s.img); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    cv.setAttribute('aria-label', $('img', stops[i]).alt); $('p', zoom).textContent = $('h2', stops[i]).textContent;
+    cv.setAttribute('aria-label', $('img', stops[i]).alt); $('p', zoom).textContent = $('h1,h2', stops[i]).textContent;
     Z.tx = Z.x = at?.x ?? s.x; Z.ty = Z.y = at?.y ?? s.y; zoom.showModal(); root.classList.add('zooming'); if (lenis) lenis.stop();
     requestAnimationFrame(draw); gsap.killTweensOf(Z); Z.lens = 0;
     if (calm) { Z.t = 1; G.S.on = false; } else gsap.fromTo(Z, { t: 0 }, { t: 1, duration: 1.25, ease: 'power2.inOut', onComplete: () => { G.S.on = false; } });
@@ -582,7 +592,7 @@ document.addEventListener('click', e => {
   const id = a.getAttribute('href').slice(1), t = id === 'top' ? 0 : id === 'services' && window.tripTo ? window.tripTo() : document.getElementById(id);
   if (t === null) return; e.preventDefault(); toggle(false); go(t);
 });
-let ly = 0; addEventListener('scroll', () => { if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > innerHeight && !(G && scrollY < $('main > .solid').offsetTop + $('main').offsetTop - 80)); ly = scrollY; } }, { passive: true });
+let ly = 0; addEventListener('scroll', () => { if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > innerHeight && !(G && $('main > .solid').getBoundingClientRect().top > 80)); ly = scrollY; } }, { passive: true });
 
 /* Motion switch */
 $$('.motion').forEach(b => { b.textContent = calm ? 'Turn motion on' : 'Turn motion off'; b.addEventListener('click', () => { save('motion', calm ? 'on' : 'off'); location.reload(); }); });
