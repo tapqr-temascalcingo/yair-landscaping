@@ -59,40 +59,69 @@ function garden() {
 
   /* Photos: each one is a window you look into, not a flat picture */
   const PW = 2.75, PH = 3.6, panels = [], glowPos = [], glowCol = [];
-  const panelGeo = new THREE.PlaneGeometry(PW, PH);
+  /* 0 rectangle, 1 drop, 2 moon, 3 leaf, 4 arch. Sizes are the photo area in metres. */
+  const SIZE = [[PW, PH], [3.9, 3.9], [3.6, 3.6], [3.0, 4.3], [2.75, 3.75]];
+  const shape = { value: +(root.dataset.shape || 0) }, box = { value: new THREE.Vector2(...SIZE[shape.value]) };
+  const panelGeo = shape.value || root.hasAttribute('data-shapes') ? new THREE.PlaneGeometry(5.4, 5.4) : new THREE.PlaneGeometry(PW, PH);
+  const SDF = `uniform float shape,open,wob,time,seed,side;
+    float sdf(vec2 p){
+      if(shape<.5){vec2 q=abs(p)-vec2(${PW / 2},${PH / 2});return max(q.x,q.y);}
+      if(shape<1.5){float a=atan(p.y,p.x),R=mix(.50,1.80,open);
+        R*=1.+(.018+wob*.10)*sin(a*2.+time*1.3+seed)+(.012+wob*.055)*sin(a*3.-time*1.7+seed*2.)+(.006+wob*.03)*sin(a*5.+time*2.3);return length(p)-R;}
+      if(shape<2.5)return length(p)-mix(.42,1.60,open);
+      if(shape<3.5){float c=cos(.42*side),n=sin(.42*side);p=mat2(c,-n,n,c)*p;float L=mix(1.25,2.28,open),w=mix(.10,1.06,open)*(1.+wob*.12*sin(time*9.));
+        p.x-=.24*side*(1.-pow(p.y/L,2.))*(1.-open*.5);float R=(L*L+w*w)/(2.*w);return length(vec2(abs(p.x)+R-w,p.y))-R;}
+      float w=1.375,h=mix(-1.2,.48,open);return p.y>h?length(p-vec2(0.,h))-w:max(abs(p.x)-w,-1.85-p.y);}`;
   stops.forEach((el, i) => {
     const side = i % 2 ? -1 : 1, z = FIRST - i * GAP;
-    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 } };
+    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, side: { value: side } };
     const m = new THREE.Mesh(panelGeo, new THREE.ShaderMaterial({
-      uniforms: u, side: THREE.DoubleSide,
-      vertexShader: `varying vec2 v;varying vec3 e;varying float z;
-        void main(){v=uv;vec4 w=modelMatrix*vec4(position,1.);vec3 q=normalize(w.xyz-cameraPosition);
+      uniforms: u, side: THREE.DoubleSide, alphaToCoverage: true,
+      vertexShader: `uniform vec2 box;varying vec2 v,pp;varying vec3 e;varying float z;
+        void main(){pp=position.xy;v=pp/box+.5;vec4 w=modelMatrix*vec4(position,1.);vec3 q=normalize(w.xyz-cameraPosition);
           e=q*mat3(modelMatrix);vec4 p=viewMatrix*w;z=-p.z;gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `varying vec2 v;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near,time,seed;uniform vec2 fit;${NOISE}
+      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near;uniform vec2 fit;${NOISE}${SDF}
         void main(){
+          float d=sdf(pp),aa=max(fwidth(d),.002),cover=1.-smoothstep(-aa,aa*.5,d);
+          float lines=0.;
+          if(shape>1.5&&shape<2.5){float a=atan(pp.y,pp.x),r=length(pp),R=mix(.42,1.60,open);
+            lines=smoothstep(aa*1.4,0.,abs(r-R-.13)-.006)*smoothstep(-.25,.35,sin(a+time*.35+seed))+smoothstep(aa*1.4,0.,abs(r-R-.27)-.004)*smoothstep(.2,.6,sin(a*2.-time*.5+seed));lines*=.25+.75*near;}
+          if(cover<.02&&lines<.02)discard;
           vec2 off=e.xy/max(abs(e.z),.25)*vec2(.145,.11);
           vec2 q=(v-.5)*.80+.5+off;
+          float bend=0.;vec2 dir=normalize(pp+1e-4);
+          if(shape>.5&&shape<1.5){bend=pow(1.-clamp(-d/mix(.30,.62,open),0.,1.),2.2);q-=dir*bend*.115;q+=(n(pp*1.6+time*.25+seed)-.5)*.02;}
           q=(q-.5)*fit+.5;
           vec3 c=texture2D(map,clamp(q,.003,.997)).rgb;
+          if(bend>.01){vec2 s2=dir*bend*.0045;c.r=texture2D(map,clamp(q+s2,.003,.997)).r;c.b=texture2D(map,clamp(q-s2,.003,.997)).b;}
           c=pow(c,vec3(1.12))*1.04;
-          float edge=min(min(v.x,1.-v.x)*${PW.toFixed(2)},min(v.y,1.-v.y)*${PH.toFixed(2)});
+          float edge=-d;
           float r=smoothstep(.12,.92,near);float lum=dot(c,vec3(.3,.59,.11));
           vec3 idle=mix(vec3(lum)*vec3(.62,.70,.62),c,.45)*${DAY ? '.80' : '.34'}+vec3(.012,.022,.018);
           c=mix(vec3(.02,.035,.03),mix(idle,c,r),on);
           float sweep=exp(-pow((v.x*.5+v.y-near*2.1+.35)*5.,2.))*r*(1.-r)*4.;c+=vec3(1.,.95,.8)*sweep*.16*on;
-          c*=mix(.55,1.,smoothstep(0.,.22,edge));
+          if(shape<.5||shape>1.5)c*=mix(.55,1.,smoothstep(0.,.22,edge));
           c+=vec3(1.,.96,.84)*smoothstep(.020,.0,edge)*(${DAY ? '.75' : '.18'}+.82*near);
+          if(shape>.5&&shape<1.5){
+            c*=1.-bend*.42;c+=vec3(.62,.74,.66)*pow(bend,2.2)*.42;
+            float R=mix(.50,1.80,open),a=atan(pp.y,pp.x),rr=length(pp)/R;
+            float arc=smoothstep(.055,.0,abs(rr-.86))*smoothstep(.75,.0,abs(a-2.25));
+            float dot1=smoothstep(.075,.03,length(pp/R-vec2(-.30,.74)*vec2(1.,1.)+vec2(-.62,.17)));
+            float low=smoothstep(.05,.0,abs(rr-.90))*smoothstep(.55,.0,abs(a+.85));
+            c+=vec3(1.,.98,.92)*(arc*.62+dot1*.7+low*.28);}
+          if(shape>2.5&&shape<3.5){float cc=cos(.42*side),nn=sin(.42*side);vec2 l=mat2(cc,-nn,nn,cc)*pp;c+=vec3(1.,.96,.84)*smoothstep(.012,.0,abs(l.x-.24*side*(1.-pow(l.y/2.1,2.))*(1.-open*.5)))*(1.-smoothstep(.55,.98,open))*.8;}
+          c=mix(vec3(1.,.96,.84),c,cover);
           c=mix(c,${fogC},1.-exp(-pow(z*.021,2.)));
-          gl_FragColor=vec4(c,1.);}` }));
+          gl_FragColor=vec4(c,max(cover,lines));}` }));
     m.position.set(side * 2.2, PH / 2 + .2, z); m.rotation.y = -side * .34;
     scene.add(m); panels.push({ m, u, side, z });
     glowPos.push(new THREE.Vector3(m.position.x, 1.5, z)); glowCol.push(new THREE.Vector3(0, 0, 0));
     /* soft light around the frame */
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(PW * 2.5, PH * 2.1), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { near: u.near, col: { value: glowCol[i] } },
-      vertexShader: 'varying vec2 v;varying float z;void main(){v=uv-.5;vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying vec2 v;varying float z;uniform float near;uniform vec3 col;void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(.10+.34*near)*${DAY ? '.25' : '1.'}*exp(-pow(z*.021,2.)),1.);}` }));
-    halo.position.z = -.06; m.add(halo);
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...u, col: { value: glowCol[i] } },
+      vertexShader: 'varying vec2 v,pp;varying float z;void main(){v=uv-.5;pp=position.xy;vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
+      fragmentShader: `varying vec2 v,pp;varying float z;uniform float near;uniform vec3 col;${SDF}void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));if(shape>.5)a=exp(-max(sdf(pp),0.)*2.1)*smoothstep(.5,.34,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(.10+.34*near)*${DAY ? '.25' : '1.'}*exp(-pow(z*.021,2.)),1.);}` }));
+    halo.position.z = -.06; halo.renderOrder = 1; m.add(halo);
   });
 
   /* The ring: half above the water, completed by its reflection */
@@ -239,6 +268,8 @@ function garden() {
   addEventListener('resize', () => { if (phone && innerWidth === wide) return; wide = innerWidth; size(); });
 
   /* Photos load in the order they are met */
+  const refit = p => { const r = p.ratio, want = box.value.x / box.value.y; if (r) p.u.fit.value.set(r > want ? want / r : 1, r > want ? 1 : r / want); };
+  const setShape = k => { shape.value = k; box.value.set(...SIZE[k]); panels.forEach(p => { refit(p); p.o = 0; p.v = 0; p.m.scale.setScalar(1); }); dirty = true; };
   const tl = new THREE.TextureLoader();
   (async () => {
     for (const [i, p] of panels.entries()) {
@@ -246,7 +277,7 @@ function garden() {
       try {
         const t = await tl.loadAsync(phone ? name.replace('.webp', '-m.webp') : name);
         t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
-        const r = t.image.width / t.image.height, want = PW / PH; p.u.fit.value.set(r > want ? want / r : 1, r > want ? 1 : r / want); p.u.map.value = t;
+        p.ratio = t.image.width / t.image.height; refit(p); p.u.map.value = t;
         const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 1, 1);
         const d = x.getImageData(0, 0, 1, 1).data; p.avg = V(d[0] / 255, d[1] / 255, d[2] / 255).multiplyScalar(1.25);
         gsap.to(p.u.on, { value: 1, duration: calm ? 0 : 1.2, onUpdate: () => { dirty = true; }, onComplete: () => { dirty = true; } });
@@ -273,6 +304,14 @@ function garden() {
     panels.forEach((p, i) => {
       const d = pos.z - p.z, near = calm ? (Math.round(S.t) === i + 1 ? 1 : .35) : clamp(1.28 - Math.abs(d - 5.9) / 11);
       p.u.near.value = near; if (p.avg) glowCol[i].copy(p.avg).multiplyScalar((.22 + .78 * near) * p.u.on.value); p.m.visible = d > -.5;
+      if (shape.value) { /* a spring: the shape swells as you arrive, overshoots a little and settles */
+        const goal = clamp((near - .42) / .5); p.o ??= 0; p.v ??= 0;
+        if (calm) { p.o = goal; p.v = 0; } else for (let k = 0; k < 2; k++) { const h = dt / 2; p.v += ((goal - p.o) * 46 - p.v * 6.2) * h; p.o += p.v * h; }
+        p.u.open.value = Math.max(p.o, 0); p.u.wob.value += (Math.min(Math.abs(p.v) * .55, 1) - p.u.wob.value) * .12;
+        p.m.scale.setScalar(tall ? (shape.value === 3 ? .9 : shape.value === 4 ? 1 : .74) : 1);
+        const s = shape.value, up = s === 1 ? .5 + 1.55 * p.o : s === 2 ? .8 + 1.28 * p.o : s === 3 ? 1.5 + .62 * p.o : 1.98;
+        p.m.position.y = up + (calm || s === 4 ? 0 : Math.sin(time.value * .9 + i * 2) * .045);
+      }
     });
     /* the ring stays on the horizon like a moon, and comes closer on arrival */
     const T = clamp(S.t, 0, N + 1), edge = Math.max(1 - T, T - N, 0), calmWater = S.contact ? .28 : 1;
@@ -284,7 +323,7 @@ function garden() {
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
-  return { S, redraw: () => { dirty = true; }, drop: () => drops[di++ % 6].set(0, -2, time.value, 1.6) };
+  return { S, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % 6].set(0, -2, time.value, 1.6) };
 }
 
 let G = null;
@@ -316,6 +355,9 @@ if (G) {
   const cover = $('.solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
   addEventListener('scroll', see, { passive: true }); see();
 }
+
+/* Shape tester (formas.html) */
+$$('.shapes button').forEach((b, i) => b.addEventListener('click', () => { G?.setShape(i + 1); $$('.shapes button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
 
 /* Menu */
 const menu = $('#menu'), mb = $('#menuBtn'), head = $('header');
