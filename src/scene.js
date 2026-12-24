@@ -275,7 +275,7 @@ function garden() {
     panels.forEach((p, i) => { p.m.position.x = tall ? 0 : p.side * 2.2; p.m.rotation.y = tall ? 0 : -p.side * .34; glowPos[i].x = p.m.position.x; spots[i].x = p.m.position.x; });
     keys = [{ p: V(0, 1.35, 9), l: V(0, tall ? 2.6 : 3.7, -20) }];
     panels.forEach(({ side, z }) => keys.push(tall
-      ? { p: V(0, 1.5, z + 6.5), l: V(0, .98, z), c: V(0, 2.0, z) }
+      ? { p: V(0, 1.5, z + 6.5), l: V(0, 1.12, z), c: V(0, 2.0, z) }
       : { p: V(-side * 1.0, 1.55, z + 5.9), l: V(side * .42, 1.62, z), c: V(side * 2.2, 2.05, z) }));
     keys.push({ p: V(0, 1.7, END + 40), l: V(0, tall ? 4 : 4.6, END + 6) });
   }
@@ -377,20 +377,20 @@ function garden() {
 
   const fwd = V(), nrm = V(), hc = V();
   /* Frame */
-  const S = { contact: false, t: 0, target: 0, on: true, open: calm ? 1 : 0 };
+  const S = { contact: false, peek: 0, t: 0, target: 0, on: true, open: calm ? 1 : 0 };
   let slow = 0, seen = 0, prev = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = now - prev; prev = now; if (!S.on || document.hidden) return;
     const dt = Math.min(raw / 1000, .05);
-    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (S.target - S.t) * (1 - Math.exp(-dt * 5.5)); }
+    if (calm) { if (!dirty) return; S.t = Math.round(S.target); } else { time.value += dt; S.t += (clamp(S.target + S.peek, 0, N + 1) - S.t) * (1 - Math.exp(-dt * 7)); }
     dirty = false;
     const dip = aim(clamp(S.t, 0, keys.length - 1.0001));
     if (calm) { pos.copy(P); look.copy(L); } else {
       mouse.sx += (mouse.x - mouse.sx) * .035; mouse.sy += (mouse.y - mouse.sy) * .035;
       pos.set(P.x + mouse.sx * .42, P.y + mouse.sy * .16 + Math.sin(time.value * .5) * .025 + (1 - S.open) * 2.2, P.z + (1 - S.open) * 7); look.copy(L); look.x -= mouse.sx * .1;
     }
-    cam.position.copy(pos); cam.lookAt(look); const kick = calm ? 0 : dip * dip * 13; if (Math.abs(cam.fov - fov - kick) > .02) { cam.fov = fov + kick; cam.updateProjectionMatrix(); }
+    if (!calm) pos.z -= S.peek * 9; cam.position.copy(pos); cam.lookAt(look); const kick = calm ? 0 : dip * dip * 13; if (Math.abs(cam.fov - fov - kick) > .02) { cam.fov = fov + kick; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); cam.getWorldDirection(fwd);
     sky.position.copy(pos);
     panels.forEach((p, i) => {
@@ -427,7 +427,19 @@ try { G = garden(); root.classList.add('gl'); } catch (e) { console.warn('3D is 
 
 /* ------------------------------------------------------------- page layer */
 if (!calm && matchMedia('(hover: hover)').matches) { lenis = new Lenis({ lerp: .085 }); lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0); }
-const go = y => lenis ? lenis.scrollTo(y, { duration: 1.6, force: true }) : typeof y === 'number' ? scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' }) : y.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+const glide = y => lenis ? lenis.scrollTo(y, { duration: 1.6, force: true }) : typeof y === 'number' ? scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' }) : y.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+
+/* Long jumps dip to dark instead of flying past everything in between */
+const veil = $('#veil'); let busy = false;
+function go(to) {
+  const y = typeof to === 'number' ? to : to.getBoundingClientRect().top + scrollY;
+  if (calm || Math.abs(y - scrollY) < innerHeight * 1.6) { glide(y); return; }
+  if (busy) return; busy = true;
+  gsap.to(veil, { autoAlpha: 1, duration: .3, ease: 'power2.out', onComplete() {
+    if (lenis) lenis.scrollTo(y, { immediate: true, force: true }); else scrollTo(0, y);
+    ScrollTrigger.update(); requestAnimationFrame(() => { if (G) G.S.t = G.S.target; gsap.to(veil, { autoAlpha: 0, duration: .55, delay: .1, ease: 'power2.inOut', onComplete() { busy = false; } }); });
+  } });
+}
 
 if (G) {
   const cards = [$('.hero'), ...stops, $('.arrive')], dots = $$('.way button'); let cur = -2, last = -1;
@@ -444,12 +456,48 @@ if (G) {
     if (calm) { const c = $('#garden'); c.style.opacity = 0; setTimeout(() => { G.redraw(); c.style.opacity = 1; }, 160); }
   };
   const M = cards.length - 1;
-  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { G.S.target = s.progress * M; at(G.S.target); }, onRefresh: s => { G.S.target = s.progress * M; at(G.S.target); } });
+  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { G.S.target = s.progress * M; at(G.S.target); count(G.S.target); }, onRefresh: s => { G.S.target = s.progress * M; at(G.S.target); } });
   const yOf = i => st.start + (st.end - st.start) * i / M;
+  const num = $('.count b'); function count(t) { const n = clamp(Math.round(t), 1, M - 1); if (num.textContent !== String(n)) num.textContent = n; $('.guide').classList.toggle('off', t < .5 || t > M - .5); }
+
+  /* One gesture moves one stop, however hard you swipe */
+  const exit = () => $('main > .solid').getBoundingClientRect().top + scrollY, inside = () => scrollY < exit() - 3 && !root.classList.contains('menu') && !root.classList.contains('zooming');
+  let quiet = 0, wheel = 0, lock = false;
+  function step(dir) {
+    if (busy) return; const t = (scrollY - st.start) / (st.end - st.start) * M;
+    const n = scrollY > st.end + 4 ? (dir > 0 ? M + 1 : M) : dir > 0 ? Math.floor(t + .06) + 1 : Math.ceil(t - .06) - 1;
+    if (n < 0) return; const y = n > M ? exit() : yOf(n); if (Math.abs(y - scrollY) < 2) return;
+    if (calm) { scrollTo(0, y); return; }
+    busy = true; const o = { y: scrollY }, far = n > 0 && n <= M && t > .5;
+    gsap.to(o, { y, duration: far ? 2.3 : 1.7, ease: 'sine.inOut', onUpdate() { lenis ? lenis.scrollTo(o.y, { immediate: true, force: true }) : scrollTo(0, o.y); }, onComplete() { busy = false; G.S.peek = 0; } });
+  }
+  addEventListener('wheel', e => {
+    const now = e.timeStamp, d = e.deltaY * (e.deltaMode ? 30 : 1);
+    if (now - quiet > 170) { wheel = 0; lock = false; } quiet = now;
+    if (e.ctrlKey || (!inside() && !busy && !lock)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (busy) { lock = true; return; } if (lock) return;
+    wheel += d; if (Math.abs(wheel) > 24) { lock = true; step(Math.sign(wheel)); }
+  }, { passive: false, capture: true });
+  let t0 = null;
+  addEventListener('touchstart', e => { t0 = e.touches.length === 1 && inside() && !(visualViewport?.scale > 1.02) && !e.target.closest('dialog,#menu') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!t0 || e.touches.length !== 1) return; const dy = t0.y - e.touches[0].clientY, dx = t0.x - e.touches[0].clientX;
+    if (!t0.on && Math.abs(dx) > Math.abs(dy)) { t0 = null; return; } t0.on = true; if (e.cancelable) e.preventDefault(); t0.d = dy;
+    if (!busy && !calm) G.S.peek = Math.sign(dy) * Math.min(Math.abs(dy) / innerHeight, .5) * .34; /* the camera leans with your finger */
+  }, { passive: false });
+  const lift = () => { if (!t0) return; const d = t0.d; t0 = null; if (Math.abs(d) > 7) G.S.dragged = performance.now(); if (Math.abs(d) > 34) step(Math.sign(d)); if (!busy) gsap.to(G.S, { peek: 0, duration: .4 }); else gsap.to(G.S, { peek: 0, duration: .8 }); };
+  addEventListener('touchend', lift); addEventListener('touchcancel', lift);
+  addEventListener('keydown', e => {
+    if (!inside() || e.target.closest('input,select,textarea,button,a,dialog') && e.key === ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
+    const d = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key]; if (d) { e.preventDefault(); step(d); }
+  });
+  /* coming back up from the sections below: stop at the end of the tour */
+  let py = scrollY; addEventListener('scroll', () => { const y = scrollY, x = exit(); if (!busy && !calm && py >= x - 3 && y < x - 3) step(-1); py = y; }, { passive: true });
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
   /* keep the 3D asleep while solid sections cover it */
-  const cover = $('.solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
+  const cover = $('main > .solid'), see = () => { const b = cover.getBoundingClientRect(); root.classList.toggle('past', b.top < 44); const was = G.S.on; G.S.contact = b.bottom < innerHeight * .8; G.S.on = b.top > 0 || b.bottom < innerHeight; if (G.S.on) G.redraw(); };
   addEventListener('scroll', see, { passive: true }); see();
 }
 
@@ -518,12 +566,13 @@ if (G && zoom) {
   $$('.see').forEach((b, i) => b.addEventListener('click', () => open(i)));
   const over = e => { if (e.target.closest('a,button,header,.bar,dialog')) return null; const i = active(), s = i >= 0 && G.spot(i); return s && Math.hypot(e.clientX - s.x, e.clientY - s.y) < s.r ? i : null; };
   const view = $('.view');
-  view.addEventListener('click', e => { const i = over(e); if (i !== null) open(i, { x: e.clientX, y: e.clientY }); });
+  view.addEventListener('click', e => { const i = over(e); if (i !== null && performance.now() - (G.S.dragged || -999) > 450) open(i, { x: e.clientX, y: e.clientY }); });
   view.addEventListener('pointermove', e => { view.style.cursor = over(e) !== null ? 'zoom-in' : ''; }, { passive: true });
 }
 
 /* Menu */
 const menu = $('#menu'), mb = $('#menuBtn'), head = $('header');
+addEventListener('keydown', e => { if (root.classList.contains('zooming') && /^(Page|Arrow|Home|End)/.test(e.key)) e.preventDefault(); });
 const toggle = open => { mb.setAttribute('aria-expanded', open); $('span', mb).textContent = open ? 'Close' : 'Menu'; menu.inert = !open; root.classList.toggle('menu', open); if (lenis) open ? lenis.stop() : lenis.start(); };
 mb.addEventListener('click', () => toggle(mb.getAttribute('aria-expanded') !== 'true'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('menu')) { toggle(false); mb.focus(); } });
@@ -532,7 +581,7 @@ document.addEventListener('click', e => {
   const id = a.getAttribute('href').slice(1), t = id === 'top' ? 0 : id === 'services' && window.tripTo ? window.tripTo() : document.getElementById(id);
   if (t === null) return; e.preventDefault(); toggle(false); go(t);
 });
-let ly = 0; addEventListener('scroll', () => { if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > innerHeight); ly = scrollY; } }, { passive: true });
+let ly = 0; addEventListener('scroll', () => { if (Math.abs(scrollY - ly) > 8) { head.classList.toggle('away', scrollY > ly && scrollY > innerHeight && !(G && scrollY < $('main > .solid').offsetTop + $('main').offsetTop - 80)); ly = scrollY; } }, { passive: true });
 
 /* Motion switch */
 $$('.motion').forEach(b => { b.textContent = calm ? 'Turn motion on' : 'Turn motion off'; b.addEventListener('click', () => { save('motion', calm ? 'on' : 'off'); location.reload(); }); });
