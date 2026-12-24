@@ -272,7 +272,7 @@ function garden() {
     ringU.power.value += ((.25 + .75 * S.open) * lerp(.34, 1, smooth(clamp(edge))) * calmWater - ringU.power.value) * (calm ? 1 : .08);
     renderer.render(scene, cam);
     /* drop quality until the scene runs smoothly on this device */
-    if (!calm && ++seen > 40) { slow = slow * .95 + (raw > 27 ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
+    if (!calm && raw < 250 && ++seen > 40) { slow = slow * .95 + (raw > 27 ? .05 : 0); if (slow > .55 && q > .7) { q = Math.max(.7, q * .8); share = Math.max(.4, share * .75); slow = 0; seen = 0; size(); } }
   }
   size(); requestAnimationFrame(frame);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
