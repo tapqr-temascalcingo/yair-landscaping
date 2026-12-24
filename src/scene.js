@@ -78,19 +78,22 @@ function garden() {
       float w=1.375,h=mix(-1.2,.48,open);return p.y>h?length(p-vec2(0.,h))-w:max(abs(p.x)-w,-1.85-p.y);}`;
   stops.forEach((el, i) => {
     const side = i % 2 ? -1 : 1, z = FIRST - i * GAP;
-    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, neck: { value: 0 }, wl: { value: -9 }, side: { value: side } };
+    const u = { map: { value: null }, on: { value: 0 }, near: { value: 0 }, fit: { value: new THREE.Vector2(1, 1) }, time, seed: { value: i * 7.3 }, shape, box, open: { value: 1 }, wob: { value: 0 }, thru: { value: 0 }, hole: { value: new THREE.Vector3() }, neck: { value: 0 }, wl: { value: -9 }, side: { value: side } };
     const m = new THREE.Mesh(panelGeo, new THREE.ShaderMaterial({
       uniforms: u, side: THREE.DoubleSide, alphaToCoverage: true,
       vertexShader: `uniform vec2 box;varying vec2 v,pp;varying vec3 e;varying float z;
         void main(){pp=position.xy;v=pp/box+.5;vec4 w=modelMatrix*vec4(position,1.);vec3 q=normalize(w.xyz-cameraPosition);
           e=q*mat3(modelMatrix);vec4 p=viewMatrix*w;z=-p.z;gl_Position=projectionMatrix*p;}`,
-      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near;uniform vec2 fit;${NOISE}${SDF}
+      fragmentShader: `varying vec2 v,pp;varying vec3 e;varying float z;uniform sampler2D map;uniform float on,near,thru;uniform vec3 hole;uniform vec2 fit,box;${NOISE}${SDF}
         void main(){
           float d=sdf(pp),aa=max(fwidth(d),.002),cover=1.-smoothstep(-aa,aa*.5,d);
           float lines=0.;
           if(shape>1.5&&shape<2.5){float a=atan(pp.y,pp.x),r=length(pp),R=moonR(),g=smoothstep(.75,1.,open);
-            lines=smoothstep(aa*1.4,0.,abs(r-R-.13*g)-.006)*smoothstep(-.25,.35,sin(a+time*.35+seed))+smoothstep(aa*1.4,0.,abs(r-R-.27*g)-.004)*smoothstep(.2,.6,sin(a*2.-time*.5+seed));lines*=near*g*step(wl,pp.y);}
+            lines=smoothstep(aa*1.4,0.,abs(r-R-.13*g)-.006)*smoothstep(-.25,.35,sin(a+time*.35+seed))+smoothstep(aa*1.4,0.,abs(r-R-.27*g)-.004)*smoothstep(.2,.6,sin(a*2.-time*.5+seed));lines*=near*g*step(wl,pp.y)*(1.-smoothstep(.1,.45,thru));}
           if(cover<.02&&lines<.02)discard;
+          /* going through: a round opening grows from the middle of the view */
+          vec2 rel=pp-hole.xy;float rl=length(rel),rim=0.;vec2 rd=rel/max(rl,.001);
+          if(hole.z>.0005){float ha=atan(rel.y,rel.x),hr=hole.z*(1.+.055*sin(ha*3.+time*4.)+.03*sin(ha*5.-time*6.));if(rl<hr)discard;rim=exp(-(rl-hr)/(hole.z*.085+.018));}
           vec2 off=e.xy/max(abs(e.z),.25)*vec2(.145,.11);
           vec2 q=(v-.5)*.80+.5+off;
           float bend=0.;vec2 dir=normalize(pp+1e-4);
@@ -98,7 +101,14 @@ function garden() {
           q=(q-.5)*fit+.5;
           float out_=0.;
           if(shape>1.5&&shape<2.5){float len=length(pp),R=moonR();out_=smoothstep(-.02,.34,len-R);}
-          vec3 c=texture2D(map,clamp(q,.003,.997)).rgb;
+          vec3 c;
+          if(thru>.004){
+            float rr=rl/1.6,k=thru*thru;
+            q-=rel/box*.8*k*.46*exp(-rr*rr*1.3);
+            q+=rd*(sin(rr*15.-time*7.)*.017*thru*smoothstep(.0,.5,rr)-rim*.09);
+            c=vec3(0.);for(int j=0;j<8;j++)c+=texture2D(map,clamp(q-rel/box*k*.34*(float(j)+h(gl_FragCoord.xy))/8.,.003,.997)).rgb;c/=8.;
+            c+=vec3(.86,.95,.84)*(rim*rim*.42+max(sin(rr*15.-time*7.),0.)*.05*thru);
+          }else c=texture2D(map,clamp(q,.003,.997)).rgb;
           if(bend>.01&&shape<1.5){vec2 s2=dir*bend*.0045;c.r=texture2D(map,clamp(q+s2,.003,.997)).r;c.b=texture2D(map,clamp(q-s2,.003,.997)).b;}
           c=pow(c,vec3(1.12))*1.04;
           float edge=-d;
@@ -129,7 +139,7 @@ function garden() {
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(PW * 2.5, PH * 2.1), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...u, col: { value: glowCol[i] } },
       vertexShader: 'varying vec2 v,pp;varying float z;void main(){v=uv-.5;pp=position.xy;vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying vec2 v,pp;varying float z;uniform float near;uniform vec3 col;${SDF}void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));if(shape>.5)a=exp(-max(sdf(pp),0.)*2.1)*smoothstep(.5,.34,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(.10+.34*near)*${DAY ? '.25' : '1.'}*exp(-pow(z*.021,2.)),1.);}` }));
+      fragmentShader: `varying vec2 v,pp;varying float z;uniform float near,thru;uniform vec3 col;${SDF}void main(){vec2 q=max(abs(v)-vec2(.2,.238),0.);float a=exp(-length(q)*13.)*smoothstep(.5,.3,max(abs(v.x),abs(v.y)));if(shape>.5)a=exp(-max(sdf(pp),0.)*2.1)*smoothstep(.5,.34,max(abs(v.x),abs(v.y)));gl_FragColor=vec4(col*a*(1.-thru)*(.10+.34*near)*${DAY ? '.25' : '1.'}*exp(-pow(z*.021,2.)),1.);}` }));
     halo.position.z = -.06; halo.renderOrder = 1; m.add(halo);
   });
 
@@ -148,27 +158,28 @@ function garden() {
   ring.position.set(0, 0, END); scene.add(ring);
 
   /* Banks and grass */
+  const inset = { value: 0 }, banks = [];
   const shore = (z, s) => 4.15 + Math.sin(z * .31 + s * 1.7) * .42 + Math.sin(z * .83 + s * 4.1) * .2 + Math.sin(z * .11 + s) * .35;
   const zMax = 12, zMin = END - 26;
   for (const s of [-1, 1]) {
     const pos = [], idx = []; let k = 0;
     for (let z = zMax; z > zMin; z -= .6) { pos.push(s * (shore(z, s) - .05), .015, z, s * (shore(z, s) + .7), .1, z, s * 60, .5, z); if (k) for (const o of [0, 1]) { const a = (k - 1) * 3 + o; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } k++; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    scene.add(new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+    const bank = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide,
       vertexShader: 'varying float z;void main(){vec4 p=modelViewMatrix*vec4(position,1.);z=-p.z;gl_Position=projectionMatrix*p;}',
-      fragmentShader: `varying float z;void main(){gl_FragColor=vec4(mix(${DAY ? 'vec3(.17,.27,.09)' : 'vec3(.008,.02,.012)'},${fogC},1.-exp(-pow(z*.021,2.))),1.);}` })));
+      fragmentShader: `varying float z;void main(){gl_FragColor=vec4(mix(${DAY ? 'vec3(.17,.27,.09)' : 'vec3(.008,.02,.012)'},${fogC},1.-exp(-pow(z*.021,2.))),1.);}` })); scene.add(bank); banks.push([bank, s]);
   }
   const bladeGeo = (() => { const p = [], ix = [], rows = 4; for (let i = 0; i <= rows; i++) { const y = i / rows, w = (1 - y * y) * .5; if (i < rows) p.push(-w, y, 0, w, y, 0); else p.push(0, 1, 0); } for (let i = 0; i < rows - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const a = (rows - 1) * 2; ix.push(a, a + 1, a + 2); return { p, ix }; })();
   const pointer = { value: new THREE.Vector3(0, 0, 99) };
   const grassMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
-    uniforms: { time, gp: { value: glowPos }, gc: { value: glowCol }, ptr: pointer },
-    vertexShader: `attribute vec3 at;attribute vec4 pr;uniform float time;uniform vec3 gp[${N}],gc[${N}],ptr;varying vec3 col;varying float z;${NOISE}
+    uniforms: { time, inset, gp: { value: glowPos }, gc: { value: glowCol }, ptr: pointer },
+    vertexShader: `attribute vec3 at;attribute vec4 pr;uniform float time,inset;uniform vec3 gp[${N}],gc[${N}],ptr;varying vec3 col;varying float z;${NOISE}
       void main(){
         float y=position.y,ht=pr.y;float c=cos(pr.x),s=sin(pr.x);
-        vec3 w=at;vec2 side=vec2(c,s)*position.x*.034*(.75+ht);
+        vec3 w=at;w.x-=sign(at.x)*inset;vec2 side=vec2(c,s)*position.x*.034*(.75+ht);
         float gust=n(at.xz*.22+vec2(time*.34,time*.16));
         float bend=(pr.z+gust*.75+sin(time*1.7+pr.w*30.)*.05)*y*y*ht;
-        vec2 away=at.xz-ptr.xz;float pd=length(away);vec2 push=away/max(pd,.01)*exp(-pd*pd*.55)*.55*y*y;
+        vec2 away=w.xz-ptr.xz;float pd=length(away);vec2 push=away/max(pd,.01)*exp(-pd*pd*.55)*.55*y*y;
         w.xz+=side+vec2(-s,c)*bend*.35+vec2(.62,.25)*bend+push;
         w.y+=y*ht*(1.-bend*.28);
         vec3 tint=mix(vec3(.16,.34,.13),vec3(.36,.50,.17),pr.w);
@@ -256,28 +267,37 @@ function garden() {
   /* Camera stations */
   let tall = false, keys = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  let fov = 42;
   function route() {
-    tall = innerWidth / innerHeight < .85; cam.fov = tall ? 58 : 42;
+    const [w, h] = view(); tall = w / h < .85; fov = tall ? 58 : 42; cam.fov = fov;
+    /* phones: one centred column, photo facing you, banks closer in */
+    inset.value = tall ? 2.25 : 0; banks.forEach(([b, k]) => { b.position.x = -k * inset.value; });
+    panels.forEach((p, i) => { p.m.position.x = tall ? 0 : p.side * 2.2; p.m.rotation.y = tall ? 0 : -p.side * .34; glowPos[i].x = p.m.position.x; spots[i].x = p.m.position.x; });
     keys = [{ p: V(0, 1.35, 9), l: V(0, tall ? 2.6 : 3.7, -20) }];
     panels.forEach(({ side, z }) => keys.push(tall
-      ? { p: V(side * 1.5, 1.5, z + 6.4), l: V(side * 2.12, .72, z) }
-      : { p: V(-side * 1.0, 1.55, z + 5.9), l: V(side * .42, 1.62, z) }));
+      ? { p: V(0, 1.5, z + 6.5), l: V(0, .98, z), c: V(0, 2.0, z) }
+      : { p: V(-side * 1.0, 1.55, z + 5.9), l: V(side * .42, 1.62, z), c: V(side * 2.2, 2.05, z) }));
     keys.push({ p: V(0, 1.7, END + 40), l: V(0, tall ? 4 : 4.6, END + 6) });
   }
   const pos = V(0, 1.35, 9), look = V(0, 2, -20), P = V(), L = V();
   const smooth = f => { f = clamp((f - .16) / .68); return f * f * f * (f * (f * 6 - 15) + 10); };
+  const ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const A = V(), B = V();
   function aim(t) {
     const i = Math.min(keys.length - 2, Math.floor(t)), f = smooth(t - i), a = keys[i], b = keys[i + 1];
-    P.lerpVectors(a.p, b.p, f); L.lerpVectors(a.l, b.l, f);
-    const dip = Math.sin(f * Math.PI); P.y -= dip * .42;
-    return dip;
+    if (!a.c || shape.value !== 2) { P.lerpVectors(a.p, b.p, f); L.lerpVectors(a.l, b.l, f); const dip = Math.sin(f * Math.PI); P.y -= dip * .42; return dip; }
+    /* straight into the photo, out the other side, on to the next stop */
+    A.lerpVectors(a.p, a.c, ss(0, 1, f * 2) * .35 + Math.min(f * 2, 1) * .65); B.lerpVectors(a.c, b.p, clamp(f * 2 - 1) * .65 + ss(0, 1, f * 2 - 1) * .35);
+    P.copy(f < .5 ? A : B);
+    L.copy(a.l).lerp(A.set(a.c.x, a.c.y - .1, a.c.z - 13), ss(0, .34, f)).lerp(b.l, ss(.52, 1, f));
+    return Math.sin(f * Math.PI);
   }
 
   /* Pointer: gentle parallax, and the water answers */
   const mouse = { x: 0, y: 0, sx: 0, sy: 0 }, ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0), hit = V(), last = V(0, 0, 999);
   let lastDrop = 0;
   const touch = (e, big) => {
-    mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / innerHeight * 2;
+    mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / view()[1] * 2;
     if (calm) return;
     ray.setFromCamera(mouse, cam); if (!ray.ray.intersectPlane(plane, hit) || hit.distanceTo(cam.position) > 40) return;
     pointer.value.copy(hit);
@@ -286,10 +306,12 @@ function garden() {
   addEventListener('pointermove', e => touch(e, false), { passive: true }); addEventListener('pointerdown', e => touch(e, true), { passive: true });
 
   /* Size and automatic quality */
+  /* on phones the canvas is taller than innerHeight while the browser bar shows; using innerHeight stretched the scene */
+  const view = () => [canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight];
   let q = Math.min(devicePixelRatio, phone ? 1.6 : 1.5);
   function size() {
-    renderer.setPixelRatio(q); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; route(); cam.updateProjectionMatrix();
-    const k = Math.min(q, 1.2) * .62; water.getRenderTarget().setSize(Math.round(innerWidth * k), Math.round(innerHeight * k)); px.value = q * (phone ? 1.4 : 1); dirty = true;
+    renderer.setPixelRatio(q); const [w, h] = view(); renderer.setSize(w, h, false); cam.aspect = w / h; route(); cam.updateProjectionMatrix();
+    const k = Math.min(q, 1.2) * .62; water.getRenderTarget().setSize(Math.round(w * k), Math.round(h * k)); px.value = q * (phone ? 1.4 : 1); dirty = true;
   }
   let dirty = true, wide = innerWidth;
   addEventListener('resize', () => { if (phone && innerWidth === wide) return; wide = innerWidth; size(); });
@@ -315,7 +337,7 @@ function garden() {
   /* A photo surfaces: light below, the water bulges, it climbs with a neck of water, lets go, drips and settles */
   function rise(p, i, d, dt) {
     const u = p.u, k = tall ? .80 : 1; p.o ??= 0; p.v ??= 0; p.neck ??= 0; p.wet ??= 0; p.up ??= false;
-    p.up = calm ? d < 8 : p.up ? d < 12.4 : d < 11.4;
+    p.up = calm ? d < 8 : p.up ? d < 10.6 : d < 9.7;
     const goal = p.up ? 1 : 0;
     if (calm) { p.o = goal; p.v = p.neck = p.wet = 0; }
     else {
@@ -334,11 +356,26 @@ function garden() {
     u.wob.value += (Math.min(Math.abs(p.v) * .62, 1) - u.wob.value) * .14; u.neck.value = p.neck;
     p.m.scale.setScalar(k);
     const top = tall ? 2.0 : 2.05; p.m.position.y = lerp(-1.75, top, p.o) + (calm ? 0 : Math.sin(time.value * .8 + i * 2) * .04 * clamp(p.o));
-    u.wl.value = -p.m.position.y / k; p.m.visible = p.o > .012 && d > -.5;
+    u.wl.value = -p.m.position.y / k;
+    /* going through it */
+    const thru = calm ? 0 : clamp((4.9 - d) / 4.3); u.thru.value = thru; p.m.visible = p.o > .012 && d > .24;
+    if (thru > 0 && p.m.visible) {
+      p.m.updateMatrixWorld(); nrm.set(0, 0, 1).transformDirection(p.m.matrixWorld);
+      const den = fwd.dot(nrm), t = hc.copy(p.m.position).sub(cam.position).dot(nrm) / (Math.abs(den) < .05 ? -.05 : den);
+      hc.copy(cam.position).addScaledVector(fwd, t); p.m.worldToLocal(hc);
+      const open = clamp((2.15 - d) / 1.75), far = Math.tan(cam.fov * Math.PI / 360) * Math.max(1, cam.aspect) * 1.35;
+      u.hole.value.set(hc.x, hc.y, open > 0 ? open * open * far * Math.abs(t) / k : 0);
+    } else u.hole.value.z = 0;
+    if (!calm && p.past !== undefined && (p.past > .7) !== (d > .7) && p.o > .5) { /* droplets fly by as you break the surface */
+      splash(p.m.position.x, p.z - .6, 2.6); const s = d < p.past ? 1 : -1;
+      for (let n = 0; n < 34; n++) { const a = Math.random() * 6.28, q = .35 + Math.random() * .9; spill(pos.x + Math.cos(a) * q, pos.y + Math.sin(a) * q * .8, pos.z - s * (1.2 + Math.random() * 1.8), Math.cos(a) * (.5 + Math.random()), Math.sin(a) * .9 + 1.1, s * (.4 + Math.random()), .02 + Math.random() * .045); }
+    }
+    p.past = d;
     const light = clamp((20 - d) / 7) * clamp((d + 1) / 2); spots[i].z += ((calm ? 0 : light * (1 - clamp(p.o * 1.25)) * .8) - spots[i].z) * .08;
     glowCol[i].multiplyScalar(clamp(p.o * 1.3));
   }
 
+  const fwd = V(), nrm = V(), hc = V();
   /* Frame */
   const S = { contact: false, t: 0, target: 0, on: true, open: calm ? 1 : 0 };
   let slow = 0, seen = 0, prev = performance.now();
@@ -353,7 +390,8 @@ function garden() {
       mouse.sx += (mouse.x - mouse.sx) * .035; mouse.sy += (mouse.y - mouse.sy) * .035;
       pos.set(P.x + mouse.sx * .42, P.y + mouse.sy * .16 + Math.sin(time.value * .5) * .025 + (1 - S.open) * 2.2, P.z + (1 - S.open) * 7); look.copy(L); look.x -= mouse.sx * .1;
     }
-    cam.position.copy(pos); cam.lookAt(look); cam.rotation.z += calm ? 0 : -(S.target - S.t) * .02 * (Math.floor(S.t) % 2 ? 1 : -1) * dip;
+    cam.position.copy(pos); cam.lookAt(look); const kick = calm ? 0 : dip * dip * 13; if (Math.abs(cam.fov - fov - kick) > .02) { cam.fov = fov + kick; cam.updateProjectionMatrix(); }
+    cam.updateMatrixWorld(); cam.getWorldDirection(fwd);
     sky.position.copy(pos);
     panels.forEach((p, i) => {
       const d = pos.z - p.z, near = calm ? (Math.round(S.t) === i + 1 ? 1 : .35) : clamp(1.28 - Math.abs(d - 5.9) / 11);
@@ -380,7 +418,7 @@ function garden() {
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
   /* where a photo sits on screen, in CSS pixels */
   const spot = i => { const p = panels[i]; if (!p?.u.map.value || p.o < .8) return null; const R = (p.u.moon || 1.6) * p.m.scale.x, a = p.m.position.clone().project(cam), b = p.m.position.clone().add(V(0, R, 0)).project(cam);
-    return { x: (a.x + 1) / 2 * innerWidth, y: (1 - a.y) / 2 * innerHeight, r: Math.abs(b.y - a.y) / 2 * innerHeight, img: p.u.map.value.image }; };
+    return { x: (a.x + 1) / 2 * innerWidth, y: (1 - a.y) / 2 * view()[1], r: Math.abs(b.y - a.y) / 2 * view()[1], img: p.u.map.value.image }; };
   return { S, spot, setShape, redraw: () => { dirty = true; }, drop: () => drops[di++ % RN].set(0, -2, time.value, 1.6) };
 }
 
@@ -392,20 +430,21 @@ if (!calm && matchMedia('(hover: hover)').matches) { lenis = new Lenis({ lerp: .
 const go = y => lenis ? lenis.scrollTo(y, { duration: 1.6, force: true }) : typeof y === 'number' ? scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' }) : y.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
 
 if (G) {
-  const cards = [$('.hero'), ...stops, $('.arrive')], dots = $$('.way button'); let cur = -1;
-  const show = i => {
-    if (i === cur) return; const dir = i > cur ? 1 : -1, first = cur < 0; cur = i;
+  const cards = [$('.hero'), ...stops, $('.arrive')], dots = $$('.way button'); let cur = -2, last = -1;
+  const at = t => { const n = Math.round(t); show(calm || n === 0 && t < .3 || Math.abs(t - n) < .27 ? n : -1, n); };
+  const show = (i, dot = i) => {
+    dots.forEach((d, k) => d.setAttribute('aria-current', k === dot - 1)); $('.way').classList.toggle('off', dot === 0 || dot === cards.length - 1);
+    if (i === cur) return; const dir = i > last ? 1 : -1, first = last < 0; cur = i; if (i >= 0) last = i;
     cards.forEach((c, k) => {
       c.classList.toggle('on', k === i); c.inert = k !== i;
       gsap.killTweensOf([c, ...c.querySelectorAll('.a')]);
       if (k !== i) gsap.to(c, { autoAlpha: 0, duration: calm ? 0 : .28 });
       else { gsap.set(c, { autoAlpha: 1 }); if (!calm) gsap.fromTo(c.querySelectorAll('.a'), { opacity: 0, y: 34 * dir, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: first ? 1.6 : .85, delay: first ? .7 : .12, stagger: { amount: .2, ease: 'power2.out' }, ease: 'power3.out', clearProps: 'filter' }); }
     });
-    dots.forEach((d, k) => d.setAttribute('aria-current', k === i - 1)); $('.way').classList.toggle('off', i === 0 || i === cards.length - 1);
     if (calm) { const c = $('#garden'); c.style.opacity = 0; setTimeout(() => { G.redraw(); c.style.opacity = 1; }, 160); }
   };
   const M = cards.length - 1;
-  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { G.S.target = s.progress * M; show(Math.round(G.S.target)); }, onRefresh: s => { G.S.target = s.progress * M; show(Math.round(G.S.target)); } });
+  const st = ScrollTrigger.create({ trigger: '.trip', start: 'top top', end: 'bottom bottom', onUpdate: s => { G.S.target = s.progress * M; at(G.S.target); }, onRefresh: s => { G.S.target = s.progress * M; at(G.S.target); } });
   const yOf = i => st.start + (st.end - st.start) * i / M;
   dots.forEach((d, i) => d.addEventListener('click', () => go(yOf(i + 1))));
   window.tripTo = () => yOf(1);
