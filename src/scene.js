@@ -631,7 +631,9 @@ if (G && zoom) {
   const active = () => stops.findIndex(s => s.classList.contains('on'));
   function open(i, at) {
     const s = G.spot(i); if (!s || live) return; if (!U) init(); from = s; back = document.activeElement; live = true; start = performance.now();
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8 && gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, s.img); gl.generateMipmap(gl.TEXTURE_2D);
+    /* the garden keeps its photos upside down (that is how the graphics card reads them): turn this one upright */
+    let up = s.img; if (window.ImageBitmap && up instanceof ImageBitmap) { up = document.createElement('canvas'); up.width = s.img.width; up.height = s.img.height; const x = up.getContext('2d'); x.scale(1, -1); x.drawImage(s.img, 0, -up.height); }
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8 && gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, up); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     cv.setAttribute('aria-label', $('img', stops[i]).alt); $('p', zoom).textContent = $('h1,h2', stops[i]).textContent;
     Z.tx = Z.x = at?.x ?? s.x; Z.ty = Z.y = at?.y ?? s.y; zoom.showModal(); root.classList.add('zooming'); if (lenis) lenis.stop();
