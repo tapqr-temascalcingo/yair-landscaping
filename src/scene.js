@@ -220,9 +220,9 @@ function garden() {
     const at = new Float32Array(PER * 3), pr = new Float32Array(PER * 4);
     for (let i = 0; i < PER; i++) {
       const z = z0 - rnd() * CH, d = Math.pow(rnd(), 2.1) * 13, x = s * (shore(z, s) + d);
-      at.set([x, .02 + Math.min(d, 1) * .08 + d * .008, z], i * 3);
+      const j = i * 3, k = i * 4; at[j] = x; at[j + 1] = .02 + Math.min(d, 1) * .08 + d * .008; at[j + 2] = z;
       const tuft = .5 + .5 * Math.sin(x * 1.9 + Math.sin(z * 1.3) * 2) * Math.cos(z * 1.1);
-      pr.set([rnd() * 6.283, .28 + tuft * .34 + rnd() * .3 + Math.min(d, 6) * .035, rnd() * .35, rnd()], i * 4);
+      pr[k] = rnd() * 6.283; pr[k + 1] = .28 + tuft * .34 + rnd() * .3 + Math.min(d, 6) * .035; pr[k + 2] = rnd() * .35; pr[k + 3] = rnd();
     }
     const g = new THREE.InstancedBufferGeometry(); g.instanceCount = PER;
     g.setAttribute('position', new THREE.Float32BufferAttribute(bladeGeo.p, 3)); g.setIndex(bladeGeo.ix);
@@ -353,20 +353,30 @@ function garden() {
   /* Photos load in the order they are met */
   const refit = p => { const r = p.ratio, want = box.value.x / box.value.y; if (r) p.u.fit.value.set(r > want ? want / r : 1, r > want ? 1 : r / want); };
   const setShape = k => { shape.value = k; box.value.set(...SIZE[k]); panels.forEach(p => { refit(p); p.o = 0; p.v = 0; p.m.scale.setScalar(1); }); dirty = true; };
-  const tl = new THREE.TextureLoader();
-  (async () => {
-    for (const [i, p] of panels.entries()) {
-      const im = $('img', stops[i]), name = im.dataset.src;
-      try {
-        const t = await tl.loadAsync(phone ? name.replace('.webp', '-m.webp') : name);
-        t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
-        p.ratio = t.image.width / t.image.height; refit(p); p.u.map.value = t;
-        const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 1, 1);
-        const d = x.getImageData(0, 0, 1, 1).data; p.avg = V(d[0] / 255, d[1] / 255, d[2] / 255).multiplyScalar(1.25);
-        gsap.to(p.u.on, { value: 1, duration: calm ? 0 : 1.2, onUpdate: () => { dirty = true; }, onComplete: () => { dirty = true; } });
-      } catch (e) { console.warn('Photo not loaded', name); }
-    }
-  })();
+  /* Two at a time, decoded away from the main thread and handed to the graphics card before the drop is due */
+  const idle = () => new Promise(f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(f, 30));
+  const order = [...panels.keys()], photo = window.photo || (n => fetch(n).then(r => { if (!r.ok) throw r.status; return r.blob(); }));
+  const next = async () => {
+    /* if someone jumps ahead, the photo they are looking at goes first */
+    if (!order.length) return; const here = Math.round(S.target) - 1, i = order.splice(Math.max(0, order.indexOf(here)), 1)[0], p = panels[i], im = $('img', stops[i]), name = im.dataset.src;
+    try {
+      const url = phone ? name.replace('.webp', '-m.webp') : name, blob = await photo(url);
+      let img; try { img = await createImageBitmap(blob, { imageOrientation: 'flipY' }); } catch { img = null; }
+      const t = new THREE.Texture(img); t.flipY = !img;
+      if (!img) { img = new Image(); img.src = URL.createObjectURL(blob); await img.decode(); t.image = img; }
+      t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
+      p.ratio = img.width / img.height; refit(p);
+      /* its average colour lights the grass and the sky around it */
+      let dot, w = 1; try { dot = await createImageBitmap(blob, { resizeWidth: 1, resizeHeight: 1, resizeQuality: 'high' }); if (dot.width !== 1) throw 0; } catch { dot = img; w = 48; }
+      const c = document.createElement('canvas'); c.width = c.height = w; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(dot, 0, 0, w, w);
+      const d = x.getImageData(0, 0, w, w).data, sum = [0, 0, 0]; for (let n = 0; n < d.length; n += 4) for (let j = 0; j < 3; j++) sum[j] += d[n + j] / (w * w * 255); p.avg = V(...sum).multiplyScalar(1.25);
+      if (!(p.o >= .02)) await idle(); renderer.initTexture(t); p.u.map.value = t;
+      gsap.to(p.u.on, { value: 1, duration: calm ? 0 : 1.2, onUpdate: () => { dirty = true; }, onComplete: () => { dirty = true; } });
+    } catch (e) { console.warn('Photo not loaded', name); }
+    if (first) { first = false; next(); } /* the first photo has the line to itself */
+    return next();
+  };
+  let first = true; setTimeout(next);
 
   /* A photo surfaces: light below, the water bulges, it climbs with a neck of water, lets go, drips and settles */
   function rise(p, i, d, dt) {
@@ -472,6 +482,8 @@ function garden() {
     }
   }
   size(); requestAnimationFrame(frame);
+  /* the photos' shaders get ready in the background, so the first drop does not stutter */
+  setTimeout(() => renderer.compileAsync(scene, cam).catch(() => {}), 60);
   if (!calm) gsap.to(S, { open: 1, duration: 3.6, ease: 'power3.out', delay: .15 });
   /* a tap on the drop: rings on the photo and on the water */
   const pulse = i => { const p = panels[i]; if (calm) return; p.v += 1.5; taps.value.forEach((t, k) => { const a = k / TN * 6.283; t.set(Math.cos(a) * .5, Math.sin(a) * .5, time.value + k * .03); }); splash(p.m.position.x, p.z, 2.6); };
