@@ -1,0 +1,32 @@
+@font-face{font-family:Cormorant;src:url(../fonts/cormorant.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:Cormorant;font-style:italic;src:url(../fonts/cormorant-italic.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(../fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--night:#050b0a;--cream:#fdf6e6;--dim:#d6dccb;--lamp:#ffd08a;--pad:clamp(22px,5vw,84px)}
+*{box-sizing:border-box;margin:0}html{background:var(--night);color:var(--cream);-webkit-text-size-adjust:100%}
+body{font:400 17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+#night{position:fixed;left:0;top:0;width:100%;height:100lvh;display:block}
+a{color:inherit}h1,h2{font-family:Cormorant,Georgia,serif;font-weight:300;letter-spacing:-.022em;line-height:.94;text-wrap:balance}
+i{font-style:italic}
+header{position:fixed;z-index:5;inset:0 0 auto;display:flex;align-items:center;gap:26px;padding:20px var(--pad);pointer-events:none}header>*{pointer-events:auto}
+header::before{content:"";position:absolute;inset:0 0 -30px;background:linear-gradient(rgba(3,8,7,.82),transparent);z-index:-1}
+.logo{margin-right:auto;display:block;line-height:0;color:#fff}.logo svg{width:clamp(200px,16vw,250px);height:auto;fill:currentColor}
+.tel{text-decoration:none}.ring{display:none}header .btn{white-space:pre}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:12px 26px;border:1px solid rgba(253,246,230,.6);text-decoration:none;font-weight:500;transition:background-color .2s,color .2s,transform .2s}
+.btn.solid{background:var(--lamp);border-color:var(--lamp);color:#1c1408}.btn:active{transform:scale(.97)}
+@media(hover:hover){.btn:hover{background:var(--cream);border-color:var(--cream);color:#14140c}.line:hover{border-color:var(--lamp);color:var(--lamp)}}
+a:focus-visible{outline:2px solid var(--lamp);outline-offset:4px}
+main{position:relative;z-index:1}
+.s{position:relative;height:210svh}.hero{height:150svh}.ba{height:290svh}.end{height:130svh}
+.in{position:sticky;top:0;height:100svh;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:0 var(--pad) clamp(44px,9vh,92px);text-shadow:0 1px 18px rgba(0,0,0,.75)}
+.right .in{align-items:flex-end;text-align:right}
+h1{font-size:clamp(54px,7.3vw,122px)}h2{font-size:clamp(54px,7.4vw,120px)}
+.in>p{max-width:36ch;margin-top:18px;color:#eef0e2;font-size:19px}
+.cue,.hint{color:var(--dim)!important;font-size:16px!important}.cue{position:absolute;right:var(--pad);bottom:clamp(44px,9vh,92px)}
+.line{margin-top:22px;padding:8px 0 5px;text-decoration:none;font-weight:500;border-bottom:1px solid rgba(253,246,230,.55);transition:color .2s,border-color .2s}
+.hint{transition:opacity .6s}.touched .hint{opacity:0}
+.acts{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px}
+.tags{position:sticky;bottom:0;height:0}.tags span{position:absolute;bottom:calc(100svh - 160px);font:italic 400 34px/1 Cormorant,serif;text-shadow:0 1px 14px #000;transition:opacity .4s;opacity:0}.b4{right:var(--pad)}.af{left:var(--pad)}
+.flat .s{background:center/cover}.flat .s::before{content:"";position:absolute;inset:0;background:linear-gradient(rgba(5,11,10,.5),rgba(5,11,10,.25) 40%,rgba(5,11,10,.9))}.flat #night{display:none}.flat .s{height:100svh!important}.flat .cue,.flat .hint{display:none}
+@media(max-width:760px){header{padding:14px 18px;gap:12px}.tel,header .btn span{display:none}.logo svg{width:150px}header .btn{min-height:44px;padding:8px 15px;font-size:15px}.ring{display:grid;place-items:center;width:44px;height:44px;border:1px solid rgba(253,246,230,.5);border-radius:50%}.ring svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.5}
+.in,.right .in{align-items:flex-start;text-align:left;padding-bottom:calc(34px + env(safe-area-inset-bottom))}.in>p{font-size:17px;margin-top:14px}.cue{position:static}.tags span{font-size:29px;bottom:calc(100svh - 122px)}
+h1{font-size:clamp(50px,15.4vw,76px)}h2{font-size:clamp(48px,14vw,70px)}.acts .btn{flex:1 1 100%}}
